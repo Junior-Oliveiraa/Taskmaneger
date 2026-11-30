@@ -64,10 +64,9 @@ export default function KanbanPeriodosAba() {
   const [aviso, setAviso] = useState('');
   const [lancamento, setLancamento] = useState('');
   const [diasResgate, setDiasResgate] = useState(15);
-  // R$ por ponto, igual para todos os empreendimentos. Mudar recalcula os
-  // pontos de todos os prêmios (gatilho gam_config_valor_ponto).
-  const [valorPonto, setValorPonto] = useState('0.25');
-  const [valorPontoSalvo, setValorPontoSalvo] = useState(0.25);
+  // R$ por ponto, só para mostrar o equivalente das etapas. Altera em
+  // Configurações › Valor do ponto (ValorPontoAba).
+  const [valorPonto, setValorPonto] = useState(0.25);
   const [etapas, setEtapas] = useState<Etapa[]>([]);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
@@ -88,9 +87,7 @@ export default function KanbanPeriodosAba() {
     if (erro) setAviso(erro.message);
     setLancamento(cfg.data?.lancamento_em ?? '');
     setDiasResgate(cfg.data?.dias_resgate_apos_fim ?? 15);
-    const vp = Number(cfg.data?.valor_ponto) || 0.25;
-    setValorPonto(String(vp));
-    setValorPontoSalvo(vp);
+    setValorPonto(Number(cfg.data?.valor_ponto) || 0.25);
     const ordem: EtapaId[] = ['visita', 'em_analise', 'venda'];
     setEtapas(((ets.data ?? []) as Etapa[]).sort((a, b) => ordem.indexOf(a.etapa) - ordem.indexOf(b.etapa)));
     setPeriodos((pers.data ?? []) as Periodo[]);
@@ -112,20 +109,15 @@ export default function KanbanPeriodosAba() {
   async function salvarConfig() {
     setSalvandoConfig(true);
     setAviso('');
-    const vp = Number(String(valorPonto).replace(',', '.'));
-    if (!(vp > 0)) { setAviso('Informe um valor do ponto acima de zero.'); setSalvandoConfig(false); return; }
-    const r1 = await supabase.from('gam_config').update({ lancamento_em: lancamento || null, valor_ponto: vp }).eq('id', 'default');
+    const r1 = await supabase.from('gam_config').update({ lancamento_em: lancamento || null }).eq('id', 'default');
     let erro = r1.error?.message ?? '';
-    const mudouPonto = !erro && Math.abs(vp - valorPontoSalvo) > 0.00001;
-    if (!erro) setValorPontoSalvo(vp);
     for (const e of etapas) {
       if (erro) break;
       const r = await supabase.from('gam_etapas_pontuacao').update({ pontos: e.pontos, ativa: e.ativa }).eq('etapa', e.etapa);
       if (r.error) erro = r.error.message;
     }
     setAviso(erro ? `Não foi possível salvar: ${erro}`
-      : 'Configuração salva. Vale para as próximas etapas alcançadas; o que já pontuou não muda.'
-        + (mudouPonto ? ' Os pontos de todos os prêmios foram recalculados pelo novo valor do ponto.' : ''));
+      : 'Configuração salva. Vale para as próximas etapas alcançadas; o que já pontuou não muda.');
     setSalvandoConfig(false);
   }
 
@@ -186,27 +178,10 @@ export default function KanbanPeriodosAba() {
           <span className="text-caption text-zinc-500">{lancamento ? 'Etapas alcançadas antes desta data não pontuam.' : 'Sem data: nada pontua ainda.'}</span>
         </label>
 
-        <div className="flex flex-col gap-1">
-          <label className="flex flex-wrap items-center gap-3">
-            <span className="w-48 text-body text-zinc-300">Valor do ponto</span>
-            <span className="text-body text-zinc-500">R$</span>
-            <input
-              type="number" min={0.01} step={0.01}
-              className={`${campo} w-28 tabular-nums`}
-              value={valorPonto} disabled={!podeEditar}
-              onChange={e => setValorPonto(e.target.value)}
-              aria-label="Valor do ponto em reais"
-            />
-            <span className="text-caption text-zinc-500">
-              {(() => { const vp = Number(String(valorPonto).replace(',', '.')); return vp > 0 ? `R$ 1 = ${(1 / vp).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} pontos.` : ''; })()}
-              {' '}Igual para todos os empreendimentos.
-            </span>
-          </label>
-          {podeEditar && Math.abs(Number(String(valorPonto).replace(',', '.')) - valorPontoSalvo) > 0.00001 && (
-            <p className="text-caption text-amber-300 sm:pl-[204px]">
-              Ao salvar, os pontos de todos os prêmios são recalculados (custo ÷ valor do ponto). Resgates já pedidos e saldos dos corretores não mudam.
-            </p>
-          )}
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="w-48 text-body text-zinc-300">Valor do ponto</span>
+          <span className="text-body text-zinc-100 tabular-nums">{valorPonto.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+          <span className="text-caption text-zinc-500">Igual para todo o programa. Altera em Configurações › Valor do ponto.</span>
         </div>
 
         <div className="flex flex-col gap-2">
@@ -223,7 +198,7 @@ export default function KanbanPeriodosAba() {
               />
               <span className="text-body text-zinc-500">
                 pontos
-                {Number(valorPonto) > 0 && <span className="text-caption"> · {(et.pontos * Number(valorPonto)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>}
+                {valorPonto > 0 && <span className="text-caption"> · {(et.pontos * valorPonto).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>}
               </span>
               <label className="inline-flex items-center gap-2 text-body text-zinc-300">
                 <input

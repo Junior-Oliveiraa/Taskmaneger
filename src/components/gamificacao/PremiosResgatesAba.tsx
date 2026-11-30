@@ -142,7 +142,7 @@ export default function PremiosResgatesAba() {
       {/* Valores (só a equipe vê), no padrão dos indicadores do Início */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 view-gap-sm">
         <Indicador icone={Coins} titulo="Valor do ponto" valor={vp == null ? '—' : reais(vp)}
-          nota="Igual para todos os empreendimentos. Ajuste em Configurações › Kanban e períodos; os pontos dos prêmios seguem esse valor." />
+          nota="Igual para todos os empreendimentos. Ajuste em Configurações › Valor do ponto; os pontos dos prêmios seguem esse valor." />
         <Indicador icone={Footprints} titulo="Valor de cada etapa" valor={vp == null ? '—' : reais((etapas.find(e => e.etapa === 'visita')?.pontos ?? 0) * vp)}
           nota={<span className="flex flex-col gap-0.5">{etapas.map(e => (
             <span key={e.etapa}>{ETAPA_LABEL[e.etapa]}: <span className="text-zinc-200 tabular-nums">{vp == null ? '—' : reais(e.pontos * vp)}</span> ({e.pontos} pts{e.ativa ? '' : ', desligada'})</span>

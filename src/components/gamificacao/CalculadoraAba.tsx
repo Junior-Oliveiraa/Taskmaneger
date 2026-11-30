@@ -8,6 +8,7 @@ import {
 } from '../../lib/gamCalculadora';
 import { fetchMetasComercial, type MetasComercial } from '../../lib/comercialMetas';
 import { usePermissoes } from '../../lib/permissoes';
+import type { GamificacaoAba } from '../../lib/gamificacao';
 import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CampoNumero, CARTAO, Carregando, FOCO, formaChevron, PONTA_CHEVRON } from './ui';
 
 // Aba Calculadora de premiação do menu Gamificação, em cinco passos (barra em
@@ -194,6 +195,53 @@ function BarraPassos({ atual, vistos, alertas, onIr }: {
   );
 }
 
+/**
+ * Divisão da verba (passo 3): barra com as fatias pontos / prêmio extra /
+ * reserva e, para cada uma, quanto é em reais por venda e no mês da meta.
+ */
+function DivisaoVerba({ res }: { res: ResultadoCalculadora }) {
+  const porVenda = res.verbaPorVenda;
+  const fatias = [
+    { nome: 'Pontos', fr: res.fracaoPontos, cor: 'bg-blue-500', extra: res.valorPonto > 0 ? `${dec(Math.round(porVenda * res.fracaoPontos / res.valorPonto))} pts por venda` : '' },
+    { nome: 'Prêmio extra por visitas', fr: res.fracaoExtra, cor: 'bg-emerald-500', extra: '' },
+    { nome: 'Reserva', fr: res.reserva, cor: 'bg-zinc-600', extra: '' },
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3 text-body">
+        <span className="text-zinc-400">Verba disponível</span>
+        <span className="text-zinc-200">
+          <span className="font-semibold text-zinc-100">{reais(porVenda, 2)}</span> por venda ·{' '}
+          <span className="font-semibold text-zinc-100">{reais(porVenda * res.metaVendas)}</span> no mês ({vendas(res.metaVendas)})
+        </span>
+      </div>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800" role="img"
+        aria-label={fatias.map(x => `${x.nome} ${Math.round(x.fr * 100)}%`).join(', ')}>
+        {fatias.map(x => x.fr > 0 && <span key={x.nome} className={x.cor} style={{ width: `${x.fr * 100}%` }} />)}
+      </div>
+      <table className="w-full text-body border-collapse">
+        <thead><tr>
+          <th className={TH}>Fatia</th><th className={TH}>%</th><th className={TH}>Por venda</th><th className={TH}>No mês</th>
+        </tr></thead>
+        <tbody>
+          {fatias.map(x => (
+            <tr key={x.nome}>
+              <td className={`${TD} text-zinc-200`}>
+                <span className={`mr-2 inline-block size-2 rounded-full align-middle ${x.cor}`} aria-hidden />
+                {x.nome}
+                {x.extra && <span className="ml-2 text-caption text-zinc-500">{x.extra}</span>}
+              </td>
+              <td className={`${TD} text-zinc-400`}>{Math.round(x.fr * 100)}%</td>
+              <td className={TD}>{reais(porVenda * x.fr, 2)}</td>
+              <td className={TD}>{reais(porVenda * x.fr * res.metaVendas)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Card de uma estratégia de pontuação (passo 3), escolhível. */
 function CardEstrategia({ est, res, ativo, onEscolher }: {
   est: (typeof ESTRATEGIAS)[number]; res: ResultadoCalculadora; ativo: boolean; onEscolher: () => void;
@@ -226,7 +274,16 @@ function CardEstrategia({ est, res, ativo, onEscolher }: {
         <span className="font-semibold text-zinc-100">
           {res.invalido ? '—' : `${dec(Math.round(res.pontosPorVenda))} pts`}
         </span>
+        {!res.invalido && (
+          <span className="text-blue-300"> ({reais(res.pontosPorVenda * res.valorPonto, 2)})</span>
+        )}
       </span>
+      {!res.invalido && (
+        <span className="text-caption text-zinc-500">
+          Nas visitas {reais(res.vendaCompleta.visitas * res.valorPonto)} · nas propostas{' '}
+          {reais(res.vendaCompleta.propostas * res.valorPonto)} · na venda {reais(res.vendaCompleta.venda * res.valorPonto)}
+        </span>
+      )}
     </button>
   );
 }
@@ -235,7 +292,8 @@ type Campos = {
   meta: string; vp: string; ps: string; verba: string; verbaTotal: string; vgv: string; pontos: string; metaVisitas: string;
 };
 
-export default function CalculadoraAba() {
+/** onIr: abre outra aba da Gamificação (o link para Configurações › Valor do ponto). */
+export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) => void } = {}) {
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
   const [carregando, setCarregando] = useState(true);
   const [passo, setPasso] = useState(0);
@@ -533,25 +591,34 @@ export default function CalculadoraAba() {
   // ── Passo 3: pontuação ────────────────────────────────────────────────────
   const passoPontuacao = (
     <div className="flex flex-col gap-4">
-      <section aria-label="Valor do ponto e divisão da verba" className={`${CARTAO} p-4 flex flex-col gap-3`}>
-        <header className={CAB_CARD}>
-          <h2 className="text-heading font-semibold text-zinc-100">Valor do ponto e divisão da verba</h2>
+      <section aria-label="Divisão da verba" className={`${CARTAO} p-4 flex flex-col gap-3`}>
+        <header className={`${CAB_CARD} flex-wrap`}>
+          <h2 className="text-heading font-semibold text-zinc-100">Divisão da verba</h2>
+          <span className="text-caption text-zinc-400">
+            Ponto a <span className="font-semibold text-zinc-100">{valorPontoPrograma != null ? reais(valorPontoPrograma, 2) : '—'}</span>,
+            igual para todo o programa ·{' '}
+            {onIr ? (
+              <button type="button" className={`rounded text-blue-300 hover:text-blue-200 underline-offset-2 hover:underline ${FOCO}`} onClick={() => onIr('valor_ponto')}>
+                alterar em Configurações › Valor do ponto
+              </button>
+            ) : 'altera em Configurações › Valor do ponto'}
+          </span>
         </header>
         <div className="flex flex-wrap items-end gap-4">
-          <div className={`${ROTULO} !flex-[0_0_200px]`}>
-            Valor do ponto (R$)
-            <span className="h-8 flex items-center px-3 rounded-lg border border-zinc-900 bg-[#0c0c0e] text-body text-zinc-100">
-              {valorPontoPrograma != null ? reais(valorPontoPrograma, 2) : '—'}
-            </span>
-          </div>
           <label className={`${ROTULO} !flex-[0_0_180px]`}>% da verba em pontos<CampoNumero min={0} max={100} valor={f.pontos} onValor={set('pontos')} /></label>
           <label className={`${ROTULO} !flex-[0_0_180px]`}>% no prêmio extra por visitas<CampoNumero min={0} max={100} valor={f.metaVisitas} onValor={set('metaVisitas')} /></label>
           <span className="pb-1.5 text-body text-zinc-400">Reserva {Math.round(r.reserva * 100)}%</span>
         </div>
-        <p className="text-caption text-zinc-500">
-          O valor do ponto é o mesmo em todos os empreendimentos: o corretor junta pontos de vários produtos e troca no mesmo catálogo.
-          O que muda é quantos pontos cada etapa rende, conforme a verba do produto. O valor do ponto se ajusta em
-          Configurações › Kanban e períodos, e os pontos dos prêmios seguem ele.
+        <DivisaoVerba res={r} />
+        <p className="text-body text-zinc-300">
+          {r.invalido ? 'Defina meta, funil, verba e valor do ponto para ver quanto custa uma venda completa.' : (
+            <>
+              Uma venda completa (com as visitas e propostas que ela pede) consome a parte de pontos de uma venda:{' '}
+              <span className="font-semibold text-zinc-100">{reais(r.verbaPorVenda * r.fracaoPontos, 2)}</span>, ou{' '}
+              <span className="font-semibold text-zinc-100">{dec(Math.round(r.pontosPorVenda))} pts</span> a {reais(r.valorPonto, 2)}.
+              Mudar a estratégia abaixo só muda em que etapa esses pontos são pagos, não o total.
+            </>
+          )}
         </p>
         {valorPontoPrograma == null && (
           <p role="status" className={AVISO_AMBAR}>Não foi possível ler o valor do ponto da configuração do programa.</p>
@@ -598,7 +665,7 @@ export default function CalculadoraAba() {
 
   // ── Passo 4: premiação ────────────────────────────────────────────────────
   const passoPremiacao = (
-    <div className="grid gap-4 2xl:grid-cols-2 items-start">
+    <div className="grid gap-4 2xl:grid-cols-2 items-stretch">
       <section className={`${CARTAO} p-4 flex flex-col gap-3`}>
         <header><h2 className="text-heading font-semibold text-zinc-100">Prêmio extra para quem fizer mais visitas</h2></header>
         <p className="text-body text-zinc-400">

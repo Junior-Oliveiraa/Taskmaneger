@@ -131,3 +131,12 @@ test('sem valor do ponto: inválido', () => {
   assert.equal(calcularPremiacao({ ...BASE, valorPonto: 0 }).invalido, true);
 });
 
+
+test('divisão da verba e venda completa em reais por etapa', () => {
+  const r = calcularPremiacao(BASE);
+  perto(r.fracaoPontos + r.fracaoExtra + r.reserva, 1);
+  const c = r.vendaCompleta;
+  perto(c.visitas + c.propostas + c.venda, r.pontosPorVenda);
+  // A venda completa custa (perto de) a parte de pontos da verba de uma venda.
+  perto(r.pontosPorVenda * r.valorPonto, r.verbaPorVenda * r.fracaoPontos, r.verbaPorVenda * 0.02);
+});

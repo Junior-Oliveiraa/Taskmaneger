@@ -12,6 +12,7 @@ import AdministrarLpAba from './AdministrarLpAba';
 import PainelAba from './PainelAba';
 import AuditoriaAba from './AuditoriaAba';
 import CalculadoraAba from './CalculadoraAba';
+import ValorPontoAba from './ValorPontoAba';
 
 // Telas do menu Gamificação. Cada aba tem título e descrição; as que ainda não
 // foram construídas mostram o aviso "Em construção". Etapa 2: Participantes;
@@ -20,7 +21,7 @@ import CalculadoraAba from './CalculadoraAba';
 // etapa 6: Painel e Auditoria. Notificações ficou para depois (decisão do usuário).
 
 // Abas de configuração: ficam no menu da engrenagem, à direita da barra.
-const ABAS_CONFIG: GamificacaoAba[] = ['kanban_periodos', 'visibilidade', 'notificacoes'];
+const ABAS_CONFIG: GamificacaoAba[] = ['valor_ponto', 'kanban_periodos', 'visibilidade', 'notificacoes'];
 
 export default function GamificacaoView() {
   const permissoes = usePermissoes();
@@ -127,8 +128,10 @@ export default function GamificacaoView() {
             <RankingsAba />
           ) : atual.id === 'premios' ? (
             <PremiosResgatesAba />
+          ) : atual.id === 'valor_ponto' ? (
+            <ValorPontoAba />
           ) : atual.id === 'calculadora' ? (
-            <CalculadoraAba />
+            <CalculadoraAba onIr={setAba} />
           ) : (
             <div className={CARD}><Vazio icone={Construction} titulo="Em construção" texto="Esta tela entra numa próxima etapa do programa." /></div>
           )}

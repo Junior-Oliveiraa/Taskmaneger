@@ -11,6 +11,7 @@ export type GamificacaoAba =
   | 'painel'
   | 'campanhas'
   | 'kanban_periodos'
+  | 'valor_ponto'
   | 'participantes'
   | 'visibilidade'
   | 'premios'
@@ -23,9 +24,10 @@ export const ABAS_GAMIFICACAO: { id: GamificacaoAba; label: string; descricao: s
   { id: 'painel',          label: 'Painel',               descricao: 'Ativações, etapas pontuadas, pontos em aberto, pendências e os destaques do mês.' },
   { id: 'campanhas',       label: 'Campanhas',   descricao: 'Campanhas com público, empreendimentos, bônus, prêmios por posição e regulamento; resultado, contestações, ganhadores e simulador com o equivalente em reais.' },
   { id: 'kanban_periodos', label: 'Kanban e períodos',    descricao: 'Pontos por etapa do kanban, lançamento do programa, períodos de resgate e etapas alcançadas.' },
+  { id: 'valor_ponto',     label: 'Valor do ponto',       descricao: 'Quanto vale um ponto em reais, igual para todo o programa e todos os empreendimentos. Os pontos dos prêmios seguem esse valor.' },
   { id: 'participantes',   label: 'Participantes',        descricao: 'Corretores, gerentes e donos de imobiliária vindos do CV: acesso, papel e bloqueios.' },
   { id: 'visibilidade',    label: 'Rankings e visibilidade', descricao: 'Rankings com datas próprias (podem cobrir vários períodos) e o que cada perfil vê em cada tipo de ranking.' },
-  { id: 'premios',         label: 'Prêmios e resgates',   descricao: 'Catálogo de prêmios com foto e valor em reais (só a equipe vê), valor do ponto, aprovações e entregas dos resgates.' },
+  { id: 'premios',         label: 'Prêmios e resgates',   descricao: 'Catálogo de prêmios com foto e valor em reais (só a equipe vê), aprovações e entregas dos resgates.' },
   { id: 'calculadora',     label: 'Calculadora de premiação', descricao: 'Qual premiação faz a meta acontecer? Informe a meta e a conversão; visitas, propostas, pontuação e os prêmios são calculados a partir do VGV.' },
   { id: 'notificacoes',    label: 'Notificações',         descricao: 'Criar avisos para os corretores e escolher quem recebe.' },
   { id: 'lp',              label: 'Administrar a LP',     descricao: 'Textos, imagens, slides, vantagens, produtos e dúvidas da página do Programa de Parceiros, com prévia e publicação. Não é a LP da Tabela de Vendas.' },

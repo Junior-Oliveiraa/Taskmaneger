@@ -53,7 +53,12 @@ export interface ResultadoCalculadora {
   pontos: { visita: number; proposta: number; venda: number };
   /** Pontos de uma venda completa: as visitas e propostas que ela pede em média + a venda. */
   pontosPorVenda: number;
+  /** Os pontos da venda completa por etapa (visitas e propostas já multiplicadas pela média por venda). */
+  vendaCompleta: { visitas: number; propostas: number; venda: number };
   valorPonto: number;       // R$ por ponto
+  verbaPorVenda: number;    // R$ de verba que cada venda gera
+  fracaoPontos: number;     // 0..1 da verba em pontos
+  fracaoExtra: number;      // 0..1 da verba no prêmio extra por visitas
   reserva: number;          // 0..1 da verba
   extraPorVisita: number;   // R$ de prêmio extra que cada visita sustenta
   faixas: Faixa[];
@@ -135,7 +140,10 @@ export function calcularPremiacao(e: EntradaCalculadora): ResultadoCalculadora {
     conversao: conv, necessarias, funil,
     pontos: { visita: ptVisita, proposta: ptProposta, venda: ptVenda },
     pontosPorVenda: conv ? ptVisita / conv + ptProposta / q + ptVenda : 0,
-    valorPonto, reserva, extraPorVisita, faixas, resultados,
+    vendaCompleta: conv
+      ? { visitas: ptVisita / conv, propostas: ptProposta / q, venda: ptVenda }
+      : { visitas: 0, propostas: 0, venda: 0 },
+    valorPonto, verbaPorVenda: porVenda, fracaoPontos: fPontos, fracaoExtra: fMeta, reserva, extraPorVisita, faixas, resultados,
     equilibrioVendas, equilibrioConversao,
     fecha: !invalido && equilibrioConversao <= conv + EPS,
     catalogo: e.catalogo.map(c => ({
