@@ -9,8 +9,10 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { useAuth } from '../context/AuthContext';
 
-export type Perfil = 'administrador' | 'master' | 'analista' | 'assistente' | 'financeiro' | 'consultoria';
-export type PerfilConfiguravel = Exclude<Perfil, 'administrador'>;
+// 'sem_acesso': perfil com que toda conta nasce (migração 20261128120000). Não
+// tem linha na matriz e não é atribuível pela tela de Usuários.
+export type Perfil = 'administrador' | 'master' | 'analista' | 'assistente' | 'financeiro' | 'consultoria' | 'sem_acesso';
+export type PerfilConfiguravel = Exclude<Perfil, 'administrador' | 'sem_acesso'>;
 export type Nivel = 'nenhum' | 'ver' | 'editar';
 
 export type Modulo =
@@ -23,7 +25,8 @@ export type Modulo =
   | 'comercial_propostas'
   | 'comercial_tabela'
   | 'comercial_dashboard'
-  | 'analytics';
+  | 'analytics'
+  | 'gamificacao';
 
 export const PERFIS: { id: Perfil; label: string; descricao: string }[] = [
   { id: 'administrador', label: 'Administrador', descricao: 'Acesso total, incluindo usuários, permissões e ações críticas.' },
@@ -32,6 +35,7 @@ export const PERFIS: { id: Perfil; label: string; descricao: string }[] = [
   { id: 'assistente',    label: 'Assistente',    descricao: 'Acesso definido pelo administrador.' },
   { id: 'financeiro',    label: 'Financeiro',    descricao: 'Acesso definido pelo administrador.' },
   { id: 'consultoria',   label: 'Consultoria',   descricao: 'Somente leitura: vê os módulos liberados, não altera nada.' },
+  { id: 'sem_acesso',    label: 'Sem acesso',    descricao: 'Conta criada fora da tela de Usuários. Não acessa nenhum módulo até o administrador definir o perfil.' },
 ];
 
 export const PERFIS_CONFIGURAVEIS: PerfilConfiguravel[] = ['master', 'analista', 'assistente', 'financeiro', 'consultoria'];
@@ -51,6 +55,7 @@ export const MODULOS: { id: Modulo; grupo: string; label: string; descricao: str
   { id: 'comercial_propostas',  grupo: 'Comercial',  label: 'Propostas',          descricao: 'Propostas, fluxo de pagamento e fichas.' },
   { id: 'comercial_tabela',     grupo: 'Comercial',  label: 'Tabela de Vendas',   descricao: 'Preços, reajustes, versões e LP do corretor.' },
   { id: 'comercial_dashboard',  grupo: 'Comercial',  label: 'Dashboard',          descricao: 'Desempenho, metas comerciais e relatórios.' },
+  { id: 'gamificacao',          grupo: 'Comercial',  label: 'Gamificação',        descricao: 'Programa de prêmios dos corretores: campanhas, participantes, pontos e resgates.' },
   { id: 'analytics',            grupo: 'Análise',    label: 'Analytics',          descricao: 'Painel analítico de produtividade.' },
 ];
 

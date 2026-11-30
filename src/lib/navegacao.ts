@@ -15,6 +15,7 @@ export type NavItemId =
   | 'propostas'
   | 'dashboard_comercial'
   | 'tabelas_vendas'
+  | 'gamificacao'
   // Financeiro
   | 'titulos'
   | 'cartao'

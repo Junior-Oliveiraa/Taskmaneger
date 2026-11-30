@@ -4,6 +4,7 @@ import './index.css';
 import LimiteDeErro from './components/LimiteDeErro';
 
 import { LP_CORRETOR_BASE_PATH, LP_VALIDACAO_BASE_PATH, aplicarTemaLp, temaLpSalvo } from './lib/lpCorretor';
+import { PARCEIROS_BASE_PATH } from './lib/gamCorretor';
 
 // Carregados sob demanda para que os dois lados não paguem o bundle do outro —
 // a LP é aberta no celular do corretor e não pode arrastar junto os providers,
@@ -11,6 +12,7 @@ import { LP_CORRETOR_BASE_PATH, LP_VALIDACAO_BASE_PATH, aplicarTemaLp, temaLpSal
 const AppRoot = lazy(() => import('./AppRoot'));
 const LpCorretorPage = lazy(() => import('./components/LpCorretorPage'));
 const VisitaPublicaPage = lazy(() => import('./components/VisitaPublicaPage'));
+const ParceirosPage = lazy(() => import('./components/parceiros/ParceirosPage'));
 
 // Rota pública da LP do Corretor (/tabela/<slug>): renderizada fora do
 // AuthProvider e de todo o resto do app, então quem abre o link não carrega —
@@ -33,13 +35,20 @@ const lpToken = segmentoDaRota(LP_VALIDACAO_BASE_PATH);
 // /visita/<token>: cadastro de visitas das recepcionistas, também fora do app interno.
 const visitaToken = segmentoDaRota('/visita'); // = VISITA_BASE_PATH (lib/visitaPublica)
 
+// /programadeparceiros: página do corretor no Programa de Parceiros (gamificação),
+// com cliente Supabase e sessão próprios — também fora do app interno.
+const ehParceiros = (() => {
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  return path === PARCEIROS_BASE_PATH || path.startsWith(`${PARCEIROS_BASE_PATH}/`);
+})();
+
 // A LP tem visual próprio e não segue a preferência do sistema nem a do usuário
 // do app interno: quem escolhe é quem abre o link, pelo botão de tema da própria
 // página, e a escolha vive numa chave só dela. Aplicado aqui, antes do render,
 // para a página não piscar no tema errado a cada carregamento.
 if (lpSlug || lpToken) aplicarTemaLp(temaLpSalvo());
 // A página de visitas é sempre escura (visual da marca, sem botão de tema).
-if (visitaToken) aplicarTemaLp('escuro');
+if (visitaToken || ehParceiros) aplicarTemaLp('escuro');
 
 // A meta viewport NÃO é alterada aqui de propósito. Acrescentar
 // `viewport-fit=cover` por JavaScript depois do carregamento fazia o Samsung
@@ -56,6 +65,7 @@ createRoot(document.getElementById('root')!).render(
       {lpSlug ? <LpCorretorPage slug={lpSlug} />
         : lpToken ? <LpCorretorPage validacaoToken={lpToken} />
         : visitaToken ? <VisitaPublicaPage token={visitaToken} />
+        : ehParceiros ? <ParceirosPage />
         : <LimiteDeErro><AppRoot /></LimiteDeErro>}
     </Suspense>
   </StrictMode>,

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/inbox.test.ts src/lib/inboxFiltros.test.ts src/lib/prazo.test.ts src/lib/listaPrefs.test.ts src/lib/cronograma.test.ts src/lib/projetosLista.test.ts src/lib/colagem.test.ts src/lib/aprovacao.test.ts src/lib/antecessores.test.ts"
+    "test": "tsx --test src/lib/inbox.test.ts src/lib/inboxFiltros.test.ts src/lib/prazo.test.ts src/lib/listaPrefs.test.ts src/lib/cronograma.test.ts src/lib/projetosLista.test.ts src/lib/colagem.test.ts src/lib/aprovacao.test.ts src/lib/antecessores.test.ts src/lib/gamCorretor.test.ts src/lib/gamLp.test.ts src/lib/gamCampanha.test.ts src/lib/gamCalculadora.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

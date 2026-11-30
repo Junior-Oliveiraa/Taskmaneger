@@ -9,6 +9,7 @@ import {
 import { SITUACAO_LABELS } from '../../lib/siengeVendasTabela';
 import { fetchCrmLeads } from '../../lib/crmApi';
 import { fetchCvComercial, nomeProprio } from '../../lib/cvComercial';
+import { fetchCorretoresCv } from '../../lib/gamificacao';
 import {
   ComercialProposta, PropostaAutorizacao, atualizarProposta, calcularAutorizacao, codigoProposta, criarProposta, fetchComercialMovimentos,
 } from '../../lib/comercialApi';
@@ -103,6 +104,8 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
   const leads = useQuery({ queryKey: ['crmLeads'], queryFn: fetchCrmLeads, staleTime: 30_000 }).data ?? [];
   // Mesma consulta do painel Desempenho: compartilha o cache.
   const cv = useQuery({ queryKey: ['cvComercial'], queryFn: fetchCvComercial, staleTime: 5 * 60 * 1000, retry: 1 }).data;
+  // Base do CV (Programa de Parceiros): o corretor escolhido daqui é o que pontua.
+  const corretoresCv = useQuery({ queryKey: ['gamCorretoresCv'], queryFn: fetchCorretoresCv, staleTime: 10 * 60 * 1000, retry: 1 }).data;
   // Regras de cálculo: colunas calculadas da Tabela de Vendas, que também podem ser séries do fluxo.
   const regras = useQuery({ queryKey: ['siengeCalculoRegras'], queryFn: fetchSiengeCalculoRegras }).data ?? [];
   // Limite de desconto sem aprovação (aba Metas). Sem resposta, vale o padrão de 1,5%.
@@ -227,10 +230,12 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
 
   const editarFluxo = (ls: LinhaFluxo[]) => { setLinhas(ls); setFluxoEditado(true); };
 
-  // Imobiliárias e corretores: os do painel (CV CRM) mais os já usados em movimentos
-  // e propostas, para quem foi adicionado aqui reaparecer na próxima ficha.
+  // Imobiliárias e corretores: os do cadastro do CV, os do painel (reservas) e os já
+  // usados em movimentos e propostas, para quem foi adicionado aqui reaparecer na
+  // próxima ficha. O cadastro vem primeiro: a grafia dele prevalece.
   const { imobiliarias, corretoresPorImobiliaria, todosCorretores } = useMemo(() => {
     const pares: { imobiliaria: string | null; corretor: string | null }[] = [
+      ...(corretoresCv ?? []).map(c => ({ imobiliaria: c.imobiliaria, corretor: c.nome })),
       ...(cv?.reservas ?? []),
       ...movimentos,
       ...propostas,
@@ -255,7 +260,7 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
       corretoresPorImobiliaria: new Map([...vinculos].map(([k, s]) => [k, ordenar(s)])),
       todosCorretores: ordenar(corrs.values()),
     };
-  }, [cv, movimentos, propostas]);
+  }, [cv, corretoresCv, movimentos, propostas]);
 
   // Com imobiliária escolhida, só os corretores dela (como no filtro do painel).
   const vinculadosImob = imobiliaria ? corretoresPorImobiliaria.get(chave(imobiliaria)) : undefined;

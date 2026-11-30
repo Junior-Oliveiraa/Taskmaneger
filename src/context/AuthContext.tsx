@@ -58,7 +58,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .select(PROFILE_COLUMNS)
       .eq('id', userId)
       .single();
-    if (data) setCurrentUser(formatUser(data));
+    // Sem perfil (conta de corretor da gamificação) ou 'sem_acesso': fica na
+    // tela de login. A sessão NÃO é encerrada aqui, porque ela é compartilhada
+    // com a área do corretor aberta no mesmo navegador.
+    setCurrentUser(data && data.perfil !== 'sem_acesso' ? formatUser(data) : null);
   }
 
   async function loadAllUsers(): Promise<void> {
@@ -111,6 +114,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { success: false, error: 'E-mail não confirmado. Contate o administrador.' };
         }
         return { success: false, error: error.message || error.code || 'Erro de autenticação.' };
+      }
+
+      // Só a equipe entra no Orbit. Corretor (sem users_profile) e conta
+      // criada fora da tela de Usuários ('sem_acesso') são recusados aqui; o
+      // banco já não entrega nada a eles (política so_equipe).
+      // meu_perfil() lê sem RLS: a conta 'sem_acesso' não enxerga a própria linha.
+      const { data: perfil } = await supabase.rpc('meu_perfil');
+      if (!perfil || perfil === 'sem_acesso') {
+        await supabase.auth.signOut();
+        return {
+          success: false,
+          error: perfil
+            ? 'Sua conta ainda não foi liberada. Fale com o administrador.'
+            : 'Esta conta não tem acesso ao Orbit.',
+        };
       }
 
       return { success: true };

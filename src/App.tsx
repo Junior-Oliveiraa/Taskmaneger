@@ -78,6 +78,7 @@ const PropostasKanban = lazy(() => import('./components/comercial/PropostasKanba
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const RedeSocialView = lazy(() => import('./components/redeSocial/RedeSocialView'));
 const ProjetosView = lazy(() => import('./components/marketing/ProjetosView'));
+const GamificacaoView = lazy(() => import('./components/gamificacao/GamificacaoView'));
 
 /** Módulo(s) que liberam cada tela. Telas fora do mapa são de todos. */
 const MODULOS_DA_TELA: Partial<Record<ViewType, Modulo[]>> = {
@@ -92,6 +93,7 @@ const MODULOS_DA_TELA: Partial<Record<ViewType, Modulo[]>> = {
   sienge: ['financas', 'financas_orcamento'],
   comercial: MODULOS_COMERCIAL,
   dashboard: ['analytics'],
+  gamificacao: ['gamificacao'],
 };
 
 // Espelha o breakpoint `nbs` do index.css (largura < 1280px). Manter os dois
@@ -1695,6 +1697,7 @@ export default function App() {
       case 'leads': setActiveView('crm'); break;
       case 'propostas': setComercialTab('propostas'); setActiveView('comercial'); break;
       case 'tabelas_vendas': setComercialTab('vendas'); setActiveView('comercial'); break;
+      case 'gamificacao': setActiveView('gamificacao'); break;
       case 'dashboard_comercial': {
         if (!ABAS_GRUPO_DASHBOARD.includes(comercialTab)) {
           const primeira = ABAS_GRUPO_DASHBOARD.find(a => abasComercial.includes(a));
@@ -1722,6 +1725,7 @@ export default function App() {
       case 'projects': return 'empreendimentos';
       case 'dashboard': return 'analytics';
       case 'crm': return 'leads';
+      case 'gamificacao': return 'gamificacao';
       case 'comercial':
         return comercialTab === 'propostas' ? 'propostas'
           : comercialTab === 'vendas' ? 'tabelas_vendas'
@@ -2376,6 +2380,8 @@ export default function App() {
             />
             </div>
           )}
+
+          {activeView === 'gamificacao' && podeVerTela('gamificacao') && <GamificacaoView />}
 
           {activeView === 'dashboard' && (
             <DashboardView

@@ -6,6 +6,7 @@ import {
   ComercialProposta, ESTADOS_CIVIS, LOCAIS_VISITA, PropostaVisita, atualizarVisita, criarVisita,
 } from '../../lib/comercialApi';
 import { fetchCvComercial, hojeBrasilia, nomeProprio } from '../../lib/cvComercial';
+import { fetchCorretoresCv } from '../../lib/gamificacao';
 import { CrmButton } from '../crm/CrmShared';
 import { SelectLista } from './CampoLista';
 import SeletorData from './SeletorData';
@@ -60,6 +61,8 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
   const ini = visita?.visita ?? null;
   // Mesma consulta do painel Desempenho: compartilha o cache (lista de corretores).
   const cv = useQuery({ queryKey: ['cvComercial'], queryFn: fetchCvComercial, staleTime: 5 * 60 * 1000, retry: 1 }).data;
+  // Base do CV (Programa de Parceiros): o corretor escolhido daqui é o que pontua.
+  const corretoresCv = useQuery({ queryKey: ['gamCorretoresCv'], queryFn: fetchCorretoresCv, staleTime: 10 * 60 * 1000, retry: 1 }).data;
 
   const [data, setData] = useState(visita?.enviadaEm ?? hojeBrasilia());
   const [hora, setHora] = useState(ini?.hora ?? agoraHora());
@@ -96,15 +99,16 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
       .sort((a, b) => (ordem.get(a.id) ?? 999) - (ordem.get(b.id) ?? 999) || a.name.localeCompare(b.name, 'pt-BR'));
   }, [projects, projectDisplays, unidades, versoes, visita?.projectId]);
 
-  // Corretores: os do painel (CV CRM) mais os já usados em propostas.
+  // Corretores: os do cadastro do CV, os do painel (reservas) e os já usados em propostas.
   const corretores = useMemo(() => {
     const m = new Map<string, string>();
-    for (const p of [...(cv?.reservas ?? []), ...propostas]) {
+    const doCadastro = (corretoresCv ?? []).map(c => ({ corretor: c.nome }));
+    for (const p of [...doCadastro, ...(cv?.reservas ?? []), ...propostas]) {
       const c = nomeProprio(p.corretor);
       if (c && !m.has(chave(c))) m.set(chave(c), c);
     }
     return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [cv, propostas]);
+  }, [cv, corretoresCv, propostas]);
 
   const idadeNum = idade.trim() ? Number(idade) : null;
   const pendencia =

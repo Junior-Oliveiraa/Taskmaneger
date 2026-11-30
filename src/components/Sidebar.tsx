@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
-  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, LucideIcon,
+  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, Trophy, LucideIcon,
 } from 'lucide-react';
 import { Task, Project } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { usePermissoes } from '../lib/permissoes';
 import { useNotifications } from '../context/NotificationContext';
 import type { NavItemId } from '../lib/navegacao';
 import { temResponsavel } from '../lib/responsaveis';
+import { podeVerGamificacao } from '../lib/gamificacao';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -46,7 +47,8 @@ export default function Sidebar({
   onOpenCommandBar,
 }: SidebarProps) {
   const { currentUser, logout } = useAuth();
-  const { pode, podeAlgum } = usePermissoes();
+  const permissoes = usePermissoes();
+  const { pode, podeAlgum } = permissoes;
   const { notifications } = useNotifications();
 
   const verTarefas = pode('tarefas');
@@ -85,6 +87,7 @@ export default function Sidebar({
         { id: 'propostas', label: 'Propostas', icon: FileSignature, visivel: pode('comercial_propostas') },
         { id: 'dashboard_comercial', label: 'Dashboard Comercial', icon: LineChart, visivel: podeAlgum(['comercial_dashboard', 'comercial_movimentos']) },
         { id: 'tabelas_vendas', label: 'Tabelas de Vendas', icon: Table2, visivel: pode('comercial_tabela') },
+        { id: 'gamificacao', label: 'Gamificação', icon: Trophy, visivel: podeVerGamificacao(permissoes) },
       ],
     },
     {

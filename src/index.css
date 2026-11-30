@@ -1644,6 +1644,20 @@ html:not(.dark) {
   .tela-tarefa :where(button, [role^="menuitem"], select):not(:disabled) { cursor: pointer; }
 }
 
+/* Campanhas e regras (gamificação): a escala inteira um degrau acima, a pedido
+   (12/14/14/24/32 → 13/15/16/26/36), mantendo a proporção entre os níveis. */
+.tela-campanhas {
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-heading: 1rem;
+  --text-heading--line-height: 1.5rem;
+  --text-title: 1.625rem;
+  --text-title--line-height: 2.125rem;
+  --text-metric: 2.25rem;
+}
+
 /* Tela do Cronograma: usa a mesma escala do resto do app (tokens em rem), para
    Lista → Kanban → Cronograma não mudar de tamanho. A classe `tela-cronograma`
    ficou só como marcador. */
