@@ -7,6 +7,7 @@ import {
 } from '../../lib/comercialApi';
 import { fetchCvComercial, hojeBrasilia, nomeProprio } from '../../lib/cvComercial';
 import { fetchCorretoresCv } from '../../lib/gamificacao';
+import { emailValido, mascaraTelefone } from '../../lib/visitaPublica';
 import { CrmButton } from '../crm/CrmShared';
 import { SelectLista } from './CampoLista';
 import SeletorData from './SeletorData';
@@ -71,6 +72,8 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
   const [interesse, setInteresse] = useState<PropostaVisita['interesse'] | ''>(
     ini?.interesse ?? (visita ? (visita.projectId ? 'especifico' : 'geral') : ''),
   );
+  const [telefone, setTelefone] = useState(ini?.telefone ?? '');
+  const [email, setEmail] = useState(ini?.email ?? '');
   const [projectId, setProjectId] = useState(visita?.projectId ?? '');
   const [corretor, setCorretor] = useState(visita?.corretor ?? '');
   const [profissao, setProfissao] = useState(ini?.profissao ?? '');
@@ -116,7 +119,8 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
     : !/^\d{2}:\d{2}$/.test(hora) ? 'Informe a hora da visita.'
     : !local ? 'Escolha onde foi a visita.'
     : !cliente.trim() ? 'Informe o nome do cliente.'
-    : !interesse ? 'Informe o interesse: um empreendimento ou todos.'
+    : email.trim() && !emailValido(email.trim()) ? 'E-mail inválido.'
+    : !interesse ?'Informe o interesse: um empreendimento ou todos.'
     : interesse === 'especifico' && !projectId ? 'Escolha o empreendimento de interesse.'
     : idadeNum !== null && (!Number.isInteger(idadeNum) || idadeNum < 0 || idadeNum > 120) ? 'Idade inválida.'
     : null;
@@ -136,6 +140,8 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
         local,
         hora,
         interesse: interesse as PropostaVisita['interesse'],
+        telefone: telefone.trim(),
+        email: email.trim(),
         profissao: profissao.trim(),
         ondeMora: ondeMora.trim(),
         idade: idadeNum,
@@ -217,6 +223,17 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
             <Campo label="Nome" obrigatorio>
               <input className={campoCls} value={cliente} onChange={e => setCliente(e.target.value)} placeholder="Nome do cliente" autoFocus={!visita} />
             </Campo>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
+              <Campo label="Telefone">
+                <input
+                  type="tel" inputMode="tel" className={`${campoCls} tabular-nums`} value={telefone}
+                  onChange={e => setTelefone(mascaraTelefone(e.target.value))} placeholder="(00) 00000-0000"
+                />
+              </Campo>
+              <Campo label="E-mail">
+                <input type="email" inputMode="email" className={campoCls} value={email} onChange={e => setEmail(e.target.value)} placeholder="cliente@email.com" />
+              </Campo>
+            </div>
             <Campo label="Interesse" obrigatorio hint={travaGeral ? 'Já virou proposta: o empreendimento precisa continuar definido.' : undefined}>
               <Escolha<PropostaVisita['interesse']>
                 valor={interesse}

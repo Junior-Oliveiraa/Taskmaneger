@@ -212,6 +212,8 @@ function FichaVisita({ p, acao }: { p: ComercialProposta; acao: React.ReactNode 
   const v = p.visita;
   if (!v) return null;
   const perfil = [
+    { rotulo: 'Telefone', valor: v.telefone ?? '' },
+    { rotulo: 'E-mail', valor: v.email ?? '' },
     { rotulo: 'Profissão', valor: v.profissao },
     { rotulo: 'Onde mora', valor: v.ondeMora },
     { rotulo: 'Idade', valor: v.idade != null ? `${v.idade} anos` : '' },
@@ -238,7 +240,7 @@ function FichaVisita({ p, acao }: { p: ComercialProposta; acao: React.ReactNode 
         {item('Interesse', v.interesse === 'geral' ? 'Todos os empreendimentos' : 'Empreendimento específico')}
         {item('Atendido por', p.corretor || '—', !p.corretor)}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {perfil.map(x => <React.Fragment key={x.rotulo}>{item(x.rotulo, x.valor || '—', !x.valor)}</React.Fragment>)}
       </div>
       <div className="rounded-xl border border-zinc-800/70 p-3.5">

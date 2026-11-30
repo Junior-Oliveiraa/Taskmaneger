@@ -10,6 +10,18 @@ export function visitaPublicaUrl(token: string): string {
   return `${origin}${VISITA_BASE_PATH}/${token}`;
 }
 
+/** "(48) 99999-1234" enquanto digita; até 11 dígitos (DDD + número). */
+export const mascaraTelefone = (v: string) => {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  const corte = d.length === 11 ? 7 : 6;
+  return `(${d.slice(0, 2)}) ${d.slice(2, corte)}-${d.slice(corte)}`;
+};
+
+/** Mesma regra do banco (registrar_visita_publica). */
+export const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
 export interface FormVisitaPublica {
   /** Nome do link, ex.: "Casa Uchôa" ou "Supervisor (todos os locais)". */
   nome: string;
@@ -39,6 +51,8 @@ export interface VisitaPublicaDados {
   interesse: 'especifico' | 'geral';
   projectId: string | null;
   corretor: string;
+  telefone: string;
+  email: string;
   profissao: string;
   ondeMora: string;
   idade: number | null;

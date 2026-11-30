@@ -169,7 +169,7 @@ export type PropostaAprovacao = 'dispensada' | 'pendente' | 'aprovada' | 'recusa
 // Cliente que passou por um dos pontos de atendimento. Fica no card da coluna
 // "Visitas" e acompanha o card quando ele vira proposta.
 
-export const LOCAIS_VISITA = ['Casa Uchôa', 'Stand Gênova', 'Escritório Central'];
+export const LOCAIS_VISITA = ['Casa Uchôa', 'Stand Gênova', 'Escritório Central', 'Obra Gênova', 'Obra Rivage'];
 export const ESTADOS_CIVIS = ['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Viúvo(a)'];
 
 export interface PropostaVisita {
@@ -178,6 +178,9 @@ export interface PropostaVisita {
   hora: string;
   /** especifico = um empreendimento (project_id); geral = veio conhecer todos. */
   interesse: 'especifico' | 'geral';
+  /** Opcionais; ausentes nas visitas antigas. */
+  telefone?: string;
+  email?: string;
   profissao: string;
   ondeMora: string;
   idade: number | null;

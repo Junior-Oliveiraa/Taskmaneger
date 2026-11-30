@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Building2, CalendarClock, Check, CheckCircle2, Layers, Loader2, MapPin, Plus } from 'lucide-react';
-import { FormVisitaPublica, fetchFormVisita, registrarVisitaPublica } from '../lib/visitaPublica';
+import { FormVisitaPublica, emailValido, fetchFormVisita, mascaraTelefone, registrarVisitaPublica } from '../lib/visitaPublica';
 
 // Página das recepcionistas (/visita/<token>). Fica fora do AuthProvider: quem
 // abre não faz login nem alcança outra tela. O link de cada stand já traz o
@@ -49,6 +49,8 @@ export default function VisitaPublicaPage({ token }: { token: string }) {
 
   const [local, setLocal] = useState('');
   const [cliente, setCliente] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [email, setEmail] = useState('');
   const [interesse, setInteresse] = useState<'especifico' | 'geral' | ''>('');
   const [projectId, setProjectId] = useState('');
   const [corretor, setCorretor] = useState('');
@@ -97,13 +99,14 @@ export default function VisitaPublicaPage({ token }: { token: string }) {
   const pendencia =
     !local ? 'Escolha o local da visita.'
     : !cliente.trim() ? 'Informe o nome do cliente.'
+    : email.trim() && !emailValido(email.trim()) ? 'E-mail inválido.'
     : !interesse ? 'Informe o interesse do cliente.'
     : interesse === 'especifico' && !projectId ? 'Escolha o empreendimento.'
     : !data ? 'Informe a data da visita.'
     : null;
 
   const limpar = () => {
-    setCliente(''); setInteresse(''); setProjectId(''); setCorretor('');
+    setCliente(''); setTelefone(''); setEmail(''); setInteresse(''); setProjectId(''); setCorretor('');
     setProfissao(''); setOndeMora(''); setIdade(''); setEstadoCivil(''); setObservacao('');
     // Mantém a data escolhida (cadastro do dia em lote); a hora é de cada visita.
     setHora('');
@@ -125,6 +128,8 @@ export default function VisitaPublicaPage({ token }: { token: string }) {
         interesse: interesse as 'especifico' | 'geral',
         projectId: interesse === 'especifico' ? projectId : null,
         corretor: corretor.trim(),
+        telefone: telefone.trim(),
+        email: email.trim(),
         profissao: profissao.trim(),
         ondeMora: ondeMora.trim(),
         idade: idade ? Number(idade) : null,
@@ -185,6 +190,23 @@ export default function VisitaPublicaPage({ token }: { token: string }) {
           <div>
             <Rotulo>Nome do cliente</Rotulo>
             <input className={campo} value={cliente} onChange={e => setCliente(e.target.value)} autoComplete="off" autoCapitalize="words" placeholder="Nome de quem visitou" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Rotulo opcional>Telefone</Rotulo>
+              <input
+                className={campo} type="tel" inputMode="tel" autoComplete="off" value={telefone}
+                onChange={e => setTelefone(mascaraTelefone(e.target.value))} placeholder="(00) 00000-0000"
+              />
+            </div>
+            <div>
+              <Rotulo opcional>E-mail</Rotulo>
+              <input
+                className={campo} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" value={email}
+                onChange={e => setEmail(e.target.value)} placeholder="cliente@email.com"
+              />
+            </div>
           </div>
 
           <div>
