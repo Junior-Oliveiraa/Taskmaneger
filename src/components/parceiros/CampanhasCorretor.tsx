@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Loader2, Medal } from 'lucide-react';
 import { nomeProprio } from '../../lib/gamCorretor';
 import { supabaseParceiros as sb } from '../../lib/supabaseParceiros';
-import { BOTAO, BOTAO_PRIMARIO, CARD } from '../gamificacao/ui';
+import { BOTAO, BOTAO_PRIMARIO, CARD, Lista } from '../gamificacao/ui';
 
 // Campanhas na área do corretor (etapa 4b) e o pedido de revisão
 // (contestação), usado também no extrato. Tudo vem de funções do banco que já
@@ -13,7 +13,8 @@ interface Meta { etapa: string; quantidade: number; janela: string; bonus: numbe
 interface CampanhaC {
   id: string; nome: string; descricao: string | null; capa_url: string | null; inicio: string; fim: string;
   fase: string; contestacao_ate: string | null; regulamento: string | null; aceito: boolean;
-  classificacoes: Tipo[]; empreendimentos: string[] | null; pesos: { nome: string; peso: number }[];
+  classificacoes: Tipo[]; empreendimentos: string[] | null;
+  pontos: { nome: string; visita: number; proposta: number; venda: number }[];
   metas: Meta[]; bonus_teto: number | null;
   premios: { tipo: Tipo; posicao: number; nome: string; foto_url: string }[];
   minha_posicao: { tipo: Tipo; posicao: number; pontos: number } | null;
@@ -148,7 +149,11 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
         <h3 className="text-heading font-semibold text-zinc-100">Como pontuar</h3>
         <ul className="flex flex-col gap-2 text-body text-zinc-300">
           <li>Visitas cadastradas, propostas em análise e vendas{c.empreendimentos ? ` em ${c.empreendimentos.join(', ')}` : ''} contam para esta campanha.</li>
-          {c.pesos.map(p => <li key={p.nome}><b className="text-zinc-100">{p.nome}</b> vale {String(p.peso).replace('.', ',')}x.</li>)}
+          {(c.pontos ?? []).map(p => {
+            const partes = ([['visita', p.visita], ['proposta', p.proposta], ['venda', p.venda]] as const)
+              .filter(([, v]) => v > 0).map(([et, v]) => `${et} ${pts(v)} pts`);
+            return partes.length ? <li key={p.nome}>Em <b className="text-zinc-100">{p.nome}</b>: {partes.join(', ')}.</li> : null;
+          })}
           {c.metas.map((m, i) => {
             const [um, varios] = ETAPA[m.etapa] ?? [m.etapa, m.etapa];
             return (
@@ -209,10 +214,8 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-heading font-semibold text-zinc-100">Classificação{c.fase === 'ativa' ? ' parcial' : ''}</h3>
             {c.classificacoes.length > 1 && (
-              <select className="h-8 rounded-lg bg-[#0c0c0e] border border-zinc-800 px-3 text-body text-zinc-100 [color-scheme:dark]"
-                value={tipo ?? ''} onChange={e => setTipo(e.target.value as Tipo)} aria-label="Classificação">
-                {c.classificacoes.map(t => <option key={t} value={t}>{TIPO[t]}</option>)}
-              </select>
+              <Lista<Tipo> className="min-w-[180px]" valor={tipo ?? ''} onChange={setTipo} ariaLabel="Classificação"
+                opcoes={c.classificacoes.map(t => ({ value: t, label: TIPO[t] }))} />
             )}
           </div>
           {linhas == null ? <Carregando /> : linhas.length === 0 ? (

@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { usePermissoes } from '../../lib/permissoes';
 import { reduzirImagem } from '../../lib/imagem';
 import { BLOCO_LABEL, mesclarLp, mover, novoId, type BlocoId, type LpConteudo, type LpDados } from '../../lib/gamLp';
+import { REGULAMENTO_PROGRAMA, camposAPreencher } from '../../lib/gamRegulamento';
 import ControleSegmentado from '../ControleSegmentado';
 import LpPublica from '../parceiros/LpPublica';
 import { AREA_TEXTO, Aviso, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, CARD, CARTAO, Carregando, FOCO } from './ui';
@@ -132,7 +133,8 @@ export default function AdministrarLpAba() {
     ]);
     if (lp.error) setAviso(lp.error.message);
     const r = mesclarLp(lp.data?.rascunho as any);
-    setC(r);
+    // Regulamento vazio vem preenchido com o padrão, como alteração não salva.
+    setC(r.cadastro.regulamento.trim() ? r : { ...r, cadastro: { ...r.cadastro, regulamento: REGULAMENTO_PROGRAMA } });
     setSalvo(JSON.stringify(r));
     setPublicado(JSON.stringify(mesclarLp(lp.data?.publicado as any)));
     setPublicadoEm(lp.data?.publicado_em ?? null);
@@ -156,6 +158,8 @@ export default function AdministrarLpAba() {
   }
 
   async function publicar() {
+    const faltam = camposAPreencher(c.cadastro.regulamento);
+    if (faltam.length) { setAviso(`Preencha o regulamento antes de publicar: ${faltam.join(', ')}`); return; }
     if (naoSalvo && !(await salvar())) return;
     setOcupado('publicar');
     const { error } = await supabase.rpc('gam_lp_publicar');
@@ -276,6 +280,12 @@ export default function AdministrarLpAba() {
                     <Campo rotulo="Nome" valor={p.nome} onChange={nome => up({ nome })} />
                     <Campo rotulo="Resumo" valor={p.resumo} onChange={resumo => up({ resumo })} multilinha />
                   </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Campo rotulo="Situação" valor={p.situacao ?? ''} onChange={situacao => up({ situacao })} placeholder="Lançamento" />
+                    <Campo rotulo="Bairro" valor={p.bairro ?? ''} onChange={bairro => up({ bairro })} placeholder="Jatiúca" />
+                    <Campo rotulo="Quartos" valor={p.quartos ?? ''} onChange={quartos => up({ quartos })} placeholder="2 a 3 quartos" />
+                    <Campo rotulo="Área" valor={p.area ?? ''} onChange={area => up({ area })} placeholder="52 a 91 m²" />
+                  </div>
                   <Campo rotulo="Texto do botão" valor={p.botao} onChange={botao => up({ botao })} />
                   <Campo rotulo="Link do site" valor={p.link} onChange={link => up({ link })} placeholder="https://" />
                 </>
@@ -294,7 +304,7 @@ export default function AdministrarLpAba() {
             <Campo rotulo="Texto" valor={c.cadastro.texto} onChange={v => set('cadastro', { texto: v })} multilinha />
             <Campo rotulo="Texto do botão" valor={c.cadastro.botao} onChange={v => set('cadastro', { botao: v })} />
             <Campo rotulo="Regulamento do programa" valor={c.cadastro.regulamento} onChange={v => set('cadastro', { regulamento: v })} multilinha
-              dica="Valide com o jurídico antes de publicar." />
+              dica="Valide com o jurídico antes de publicar. Os trechos entre [colchetes] precisam ser preenchidos; a LP não publica enquanto houver algum." />
             <ListaItens itens={c.cadastro.faq} onChange={faq => set('cadastro', { faq })} rotuloNovo="Pergunta"
               criar={() => ({ id: novoId('f'), pergunta: '', resposta: '', visivel: true })} titulo={f => f.pergunta}>
               {(f, up) => (

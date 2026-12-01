@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { nomeProprio } from '../../lib/gamCorretor';
 import { usePermissoes } from '../../lib/permissoes';
 import ConfirmModal from '../ConfirmModal';
-import { Aviso, BOTAO, CAMPO, CARTAO } from './ui';
+import { Aviso, BOTAO, CAMPO, CARTAO, Lista } from './ui';
 
 // Aba Rankings e visibilidade do menu Gamificação (etapa 4a).
 // O ranking é calculado no banco (gam_ranking) a partir do extrato, pelas datas
@@ -143,9 +143,8 @@ export default function RankingsAba() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-caption text-zinc-500">Tipo</span>
-              <select className={campo} value={editando.tipo} onChange={e => setEditando(r => ({ ...r, tipo: e.target.value as Tipo }))}>
-                {TIPOS.map(t => <option key={t} value={t}>{TIPO_LABEL[t]}</option>)}
-              </select>
+              <Lista<Tipo> valor={editando.tipo ?? ''} onChange={tipo => setEditando(r => ({ ...r, tipo }))}
+                opcoes={TIPOS.map(t => ({ value: t, label: TIPO_LABEL[t] }))} />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-caption text-zinc-500">Início</span>
@@ -251,15 +250,13 @@ export default function RankingsAba() {
                     const v = vis.find(x => x.tipo === t && x.perfil === p);
                     return (
                       <td key={p} className="py-2 pr-4">
-                        <select
-                          className={campo}
+                        <Lista<Nivel>
                           disabled={!podeEditar || !v}
-                          value={v?.nivel ?? 'nenhum'}
-                          aria-label={`${TIPO_LABEL[t]}: ${PERFIL_LABEL[p]}`}
-                          onChange={e => setVis(ls => ls.map(x => (x.tipo === t && x.perfil === p ? { ...x, nivel: e.target.value as Nivel } : x)))}
-                        >
-                          {(Object.keys(NIVEL_LABEL) as Nivel[]).map(n => <option key={n} value={n}>{NIVEL_LABEL[n]}</option>)}
-                        </select>
+                          valor={v?.nivel ?? 'nenhum'}
+                          ariaLabel={`${TIPO_LABEL[t]}: ${PERFIL_LABEL[p]}`}
+                          onChange={nivel => setVis(ls => ls.map(x => (x.tipo === t && x.perfil === p ? { ...x, nivel } : x)))}
+                          opcoes={(Object.keys(NIVEL_LABEL) as Nivel[]).map(n => ({ value: n, label: NIVEL_LABEL[n] }))}
+                        />
                       </td>
                     );
                   })}

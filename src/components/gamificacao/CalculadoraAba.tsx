@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Fragment, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import ControleSegmentado from '../ControleSegmentado';
@@ -75,7 +75,7 @@ const ESTRATEGIAS: { id: Estrategia; label: string; texto: string }[] = [
   { id: 'venda', label: 'Premiar a venda', texto: 'Metade da verba de pontos vai para a venda fechada.' },
 ];
 
-const PASSOS = ['Meta e verba', 'Funil', 'Pontuação', 'Premiação', 'Revisão'] as const;
+const PASSOS = ['Meta e verba', 'Funil', 'Pontuação', 'Revisão'] as const;
 
 const n = (s: string) => Number(String(s).replace(',', '.')) || 0;
 const reais = (v: number, casas = 0) =>
@@ -143,6 +143,75 @@ function PassoFunil({ valor, onValor, texto, step }: {
   );
 }
 
+/**
+ * Funil por pontos (passo 3): o funil da meta (passo 2) com os pontos da
+ * estratégia escolhida em cada etapa — quantidade × pontos = total do mês.
+ */
+function FunilPontos({ res, nome }: { res: ResultadoCalculadora; nome: string }) {
+  const [base, setBase] = useState<'meta' | 'venda'>('meta');
+  // Por uma venda: as visitas e propostas que, na taxa do funil, levam a uma
+  // venda (podem ser fracionadas — é média).
+  const porPt = (pts: number, totalPts: number) => (pts > 0 ? totalPts / pts : 0);
+  const qtds = base === 'meta'
+    ? { visita: res.necessarias, proposta: res.propostas, venda: res.metaVendas }
+    : {
+      visita: porPt(res.pontos.visita, res.vendaCompleta.visitas),
+      proposta: porPt(res.pontos.proposta, res.vendaCompleta.propostas),
+      venda: 1,
+    };
+  const etapas = [
+    { nome: 'Visitas', qtd: qtds.visita, pts: res.pontos.visita, largura: 'w-full' },
+    { nome: 'Propostas', qtd: qtds.proposta, pts: res.pontos.proposta, largura: 'w-[85%]' },
+    { nome: 'Vendas', qtd: qtds.venda, pts: res.pontos.venda, largura: 'w-[70%]' },
+  ];
+  const total = etapas.reduce((s, e) => s + e.qtd * e.pts, 0);
+  return (
+    <section aria-label="Funil por pontos" className={`${CARTAO} p-4 flex flex-col gap-3`}>
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <span className="flex flex-col">
+          <h3 className="text-heading font-semibold text-zinc-100">Funil por pontos</h3>
+          <span className="text-caption text-zinc-500">
+            {nome}, {base === 'meta' ? 'por mês na meta' : 'média para fechar uma venda'}
+          </span>
+        </span>
+        <ControleSegmentado
+          ariaLabel="Base do funil por pontos"
+          opcoes={[{ id: 'meta', label: 'Meta do mês' }, { id: 'venda', label: 'Uma venda' }]}
+          valor={base}
+          onChange={id => setBase(id as 'meta' | 'venda')}
+        />
+      </header>
+      <ol className="m-0 p-0 list-none flex flex-col items-center gap-1.5">
+        {etapas.map((e, i) => (
+          <li key={e.nome} className={`${e.largura} flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
+            i === etapas.length - 1 ? 'bg-blue-500/20 border-blue-400/40' : 'bg-blue-500/10 border-blue-500/20'}`}>
+            <span className="flex flex-col">
+              <span className="text-body text-zinc-200">{e.nome}</span>
+              <span className="text-caption text-zinc-500 tabular-nums">
+                {res.invalido ? '—' : `${dec(e.qtd)} × ${dec(e.pts)} pts`}
+              </span>
+            </span>
+            <span className="flex flex-col items-end">
+              <span className="text-heading font-semibold text-zinc-50 tabular-nums">
+                {res.invalido ? '—' : dec(e.qtd * e.pts)}{!res.invalido && <Pts />}
+              </span>
+              <span className="text-caption text-blue-300 tabular-nums">{res.invalido ? '' : reais(e.qtd * e.pts * res.valorPonto)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-auto flex items-baseline justify-between gap-3 border-t border-zinc-800 pt-3 text-body text-zinc-400">
+        {base === 'meta' ? 'Total no mês' : 'Total por venda'}
+        <span className="text-right">
+          <span className="font-semibold text-zinc-50 tabular-nums">{res.invalido ? '—' : dec(total)}</span>
+          {!res.invalido && <Pts />}
+          {!res.invalido && <span className="ml-2 text-blue-300 tabular-nums">{reais(total * res.valorPonto)}</span>}
+        </span>
+      </p>
+    </section>
+  );
+}
+
 type Alerta = 'atencao' | 'erro' | null;
 
 /**
@@ -196,49 +265,45 @@ function BarraPassos({ atual, vistos, alertas, onIr }: {
 }
 
 /**
- * Divisão da verba (passo 3): barra com as fatias pontos / prêmio extra /
+ * Divisão da verba (passo 3): barra com as fatias pontos / premiação /
  * reserva e, para cada uma, quanto é em reais por venda e no mês da meta.
  */
 function DivisaoVerba({ res }: { res: ResultadoCalculadora }) {
   const porVenda = res.verbaPorVenda;
   const fatias = [
     { nome: 'Pontos', fr: res.fracaoPontos, cor: 'bg-blue-500', extra: res.valorPonto > 0 ? `${dec(Math.round(porVenda * res.fracaoPontos / res.valorPonto))} pts por venda` : '' },
-    { nome: 'Prêmio extra por visitas', fr: res.fracaoExtra, cor: 'bg-emerald-500', extra: '' },
+    { nome: 'Premiação', fr: res.fracaoExtra, cor: 'bg-emerald-500', extra: '' },
     { nome: 'Reserva', fr: res.reserva, cor: 'bg-zinc-600', extra: '' },
   ];
+  // Lê como uma conta: verba total do mês › cada fatia em % e em reais.
+  const Seta = () => (
+    <li aria-hidden className="shrink-0 self-center text-zinc-600 max-lg:self-start max-lg:ml-6">
+      <ArrowRight size={18} className="max-lg:rotate-90" />
+    </li>
+  );
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-3 text-body">
-        <span className="text-zinc-400">Verba disponível</span>
-        <span className="text-zinc-200">
-          <span className="font-semibold text-zinc-100">{reais(porVenda, 2)}</span> por venda ·{' '}
-          <span className="font-semibold text-zinc-100">{reais(porVenda * res.metaVendas)}</span> no mês ({vendas(res.metaVendas)})
-        </span>
-      </div>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800" role="img"
-        aria-label={fatias.map(x => `${x.nome} ${Math.round(x.fr * 100)}%`).join(', ')}>
-        {fatias.map(x => x.fr > 0 && <span key={x.nome} className={x.cor} style={{ width: `${x.fr * 100}%` }} />)}
-      </div>
-      <table className="w-full text-body border-collapse">
-        <thead><tr>
-          <th className={TH}>Fatia</th><th className={TH}>%</th><th className={TH}>Por venda</th><th className={TH}>No mês</th>
-        </tr></thead>
-        <tbody>
-          {fatias.map(x => (
-            <tr key={x.nome}>
-              <td className={`${TD} text-zinc-200`}>
-                <span className={`mr-2 inline-block size-2 rounded-full align-middle ${x.cor}`} aria-hidden />
-                {x.nome}
-                {x.extra && <span className="ml-2 text-caption text-zinc-500">{x.extra}</span>}
-              </td>
-              <td className={`${TD} text-zinc-400`}>{Math.round(x.fr * 100)}%</td>
-              <td className={TD}>{reais(porVenda * x.fr, 2)}</td>
-              <td className={TD}>{reais(porVenda * x.fr * res.metaVendas)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ol aria-label="Divisão da verba do mês" className="m-0 p-0 list-none flex flex-col lg:flex-row gap-2 lg:items-stretch">
+      <li className="flex-1 flex flex-col gap-1 rounded-xl border border-zinc-600/60 bg-zinc-800/60 p-4">
+        <span className="text-caption text-zinc-400">Verba total do mês</span>
+        <span className="text-title font-semibold text-zinc-50 tabular-nums">{reais(porVenda * res.metaVendas)}</span>
+        <span className="text-caption text-zinc-500">{reais(porVenda, 2)} por venda · {vendas(res.metaVendas)}</span>
+      </li>
+      {fatias.map(x => (
+        <Fragment key={x.nome}>
+          <Seta />
+          <li className="flex-1 flex flex-col gap-1 rounded-xl border border-zinc-700/60 bg-zinc-900/40 p-4">
+            <span className="flex items-center gap-2 text-caption text-zinc-400">
+              <span className={`inline-block size-2 rounded-full ${x.cor}`} aria-hidden />
+              {Math.round(x.fr * 100)}% · {x.nome}
+            </span>
+            <span className="text-title font-semibold text-zinc-50 tabular-nums">{reais(porVenda * x.fr * res.metaVendas)}</span>
+            <span className="text-caption text-zinc-500">
+              {reais(porVenda * x.fr, 2)} por venda{x.extra && ` · ${x.extra}`}
+            </span>
+          </li>
+        </Fragment>
+      ))}
+    </ol>
   );
 }
 
@@ -261,9 +326,10 @@ function CardEstrategia({ est, res, ativo, onEscolher }: {
       </span>
       <span className="text-body text-zinc-400">{est.texto}</span>
       <span className="grid grid-cols-3 gap-2">
-        {([['Visita', res.pontos.visita], ['Proposta', res.pontos.proposta], ['Venda', res.pontos.venda]] as const).map(([nome, pts]) => (
-          <span key={nome} className="flex flex-col">
-            <span className="text-caption text-zinc-500">{nome}</span>
+        {([['Visita', 'cada uma gera', res.pontos.visita], ['Proposta', 'cada uma gera', res.pontos.proposta], ['Venda', 'cada uma gera', res.pontos.venda]] as const).map(([nome, gera, pts]) => (
+          <span key={nome} className="flex flex-col [&:not(:first-child)]:border-l [&:not(:first-child)]:border-zinc-800 [&:not(:first-child)]:pl-3">
+            <span className="text-body font-semibold text-zinc-100">{nome}</span>
+            <span className="text-caption text-zinc-500">{gera}</span>
             <span className="text-title font-semibold text-zinc-50">{res.invalido ? '—' : dec(pts)}{!res.invalido && <Pts />}</span>
             <span className="text-caption text-blue-300">{reais(pts * res.valorPonto, 2)}</span>
           </span>
@@ -292,8 +358,19 @@ type Campos = {
   meta: string; vp: string; ps: string; verba: string; verbaTotal: string; vgv: string; pontos: string; metaVisitas: string;
 };
 
-/** onIr: abre outra aba da Gamificação (o link para Configurações › Valor do ponto). */
-export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) => void } = {}) {
+/** Valores que a calculadora entrega para a campanha (botão "Usar na campanha"). */
+export interface ValoresCalculadora { visita: number; proposta: number; venda: number; valorMeta: number }
+
+/**
+ * onIr: abre outra aba da Gamificação (o link para Configurações › Valor do ponto).
+ * projetoFixo: empreendimento já escolhido fora (editor de campanha); esconde o filtro.
+ * onUsar: mostra o botão que devolve os pontos por etapa e o valor da premiação.
+ */
+export default function CalculadoraAba({ onIr, projetoFixo, onUsar }: {
+  onIr?: (aba: GamificacaoAba) => void;
+  projetoFixo?: string;
+  onUsar?: (v: ValoresCalculadora) => void;
+} = {}) {
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
   const [carregando, setCarregando] = useState(true);
   const [passo, setPasso] = useState(0);
@@ -317,7 +394,6 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
   });
   /** Valor do ponto que o programa pratica hoje (catálogo), para comparar. */
   const [valorPontoPrograma, setValorPontoPrograma] = useState<number | null>(null);
-  const [faixas, setFaixas] = useState(['4', '8', '12']);
 
   useEffect(() => {
     (async () => {
@@ -341,10 +417,12 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
       // Valor do ponto da configuração do programa (gam_config.valor_ponto, via
       // gam_painel_premios): fixo e igual para todos os empreendimentos.
       setValorPontoPrograma(Number(((pn.data ?? []) as any[])[0]?.valor_ponto) || null);
-      if (!emps || emps.length === 0) setSemTabela(true);
+      // Com empreendimento fixo, só ele; sem tabela de vendas dele, VGV manual.
+      const lista = projetoFixo ? (emps ?? []).filter(e => e.id === projetoFixo) : emps ?? [];
+      if (lista.length === 0) setSemTabela(true);
       else {
-        setEmpreendimentos(emps);
-        escolher(emps[0], emps[0].versoes[0], mt, cv ?? new Map());
+        setEmpreendimentos(lista);
+        escolher(lista[0], lista[0].versoes[0], mt, cv ?? new Map());
       }
       setCarregando(false);
     })();
@@ -402,10 +480,10 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
       meta: n(f.meta), visitaProposta: n(f.vp), propostaVenda: n(f.ps),
       verbaPct: n(f.verba), verbaTotal: modoVerba === 'total' ? n(f.verbaTotal) : null,
       vgv: n(f.vgv), valorPonto: valorPontoUsado, pctPontos: n(f.pontos), pctMetaVisitas: n(f.metaVisitas),
-      faixas: faixas.map(n), catalogo,
+      faixas: [], catalogo,
     };
     return Object.fromEntries(ESTRATEGIAS.map(e => [e.id, calcularPremiacao({ ...base, estrategia: e.id })])) as Record<Estrategia, ResultadoCalculadora>;
-  }, [f, modoVerba, faixas, catalogo, valorPontoUsado]);
+  }, [f, modoVerba, catalogo, valorPontoUsado]);
   const r = porEstrategia[estrategia];
 
   if (carregando) return <Carregando />;
@@ -449,7 +527,6 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
     metaDiferente || r.metaVendas < 1 || verbaMes <= 0 ? 'atencao' : null,
     emp && (!taxaSalva || taxaAlterada) ? 'atencao' : null,
     valorPontoUsado <= 0 ? 'atencao' : null,
-    r.faixas.some(fx => !fx.premio) ? 'atencao' : null,
     !r.invalido && !r.fecha ? 'erro' : null,
   ];
 
@@ -554,11 +631,25 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
         </figure>
 
         <div className="flex flex-col gap-4">
-          <Resumo linhas={[
-            ['Visitas que viram venda', funilOk ? pct(r.conversao) : '—'],
-            [`Taxa salva de ${emp?.nome ?? 'empreendimento'}`,
-              taxaSalva ? `${pctTxt(taxaSalva.vp)}% e ${pctTxt(taxaSalva.ps)}%` : 'Não configurada'],
-          ]} />
+          <dl className="m-0 grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-2 rounded-xl border border-blue-500/20 bg-blue-500/10 p-4">
+              <dt className="text-caption text-zinc-400">Visitas que viram venda</dt>
+              <dd className="m-0 text-display font-semibold text-zinc-50 tabular-nums">{funilOk ? pct(r.conversao) : '—'}</dd>
+            </div>
+            <div className="flex flex-col gap-2 rounded-xl border border-zinc-700/60 bg-zinc-800/40 p-4">
+              <dt className="text-caption text-zinc-400">Taxa salva de {emp?.nome ?? 'empreendimento'}</dt>
+              {taxaSalva ? (
+                <dd className="m-0 flex flex-col gap-1">
+                  <span className="text-display font-semibold text-zinc-50 tabular-nums">
+                    {pctTxt(taxaSalva.vp)}%<span className="mx-1.5 text-zinc-500">·</span>{pctTxt(taxaSalva.ps)}%
+                  </span>
+                  <span className="text-caption text-zinc-500">visita › proposta · proposta › venda</span>
+                </dd>
+              ) : (
+                <dd className="m-0 text-body text-zinc-400">Não configurada</dd>
+              )}
+            </div>
+          </dl>
           {emp && !taxaSalva && (
             <p role="status" className={AVISO_AMBAR}>
               A taxa de conversão de {emp.nome} ainda não foi configurada. Informe as duas taxas no funil
@@ -606,7 +697,7 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
         </header>
         <div className="flex flex-wrap items-end gap-4">
           <label className={`${ROTULO} !flex-[0_0_180px]`}>% da verba em pontos<CampoNumero min={0} max={100} valor={f.pontos} onValor={set('pontos')} /></label>
-          <label className={`${ROTULO} !flex-[0_0_180px]`}>% no prêmio extra por visitas<CampoNumero min={0} max={100} valor={f.metaVisitas} onValor={set('metaVisitas')} /></label>
+          <label className={`${ROTULO} !flex-[0_0_180px]`}>% em premiação<CampoNumero min={0} max={100} valor={f.metaVisitas} onValor={set('metaVisitas')} /></label>
           <span className="pb-1.5 text-body text-zinc-400">Reserva {Math.round(r.reserva * 100)}%</span>
         </div>
         <DivisaoVerba res={r} />
@@ -624,10 +715,13 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
           <p role="status" className={AVISO_AMBAR}>Não foi possível ler o valor do ponto da configuração do programa.</p>
         )}
       </section>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3 2xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.15fr)]">
         {ESTRATEGIAS.map(e => (
           <CardEstrategia key={e.id} est={e} res={porEstrategia[e.id]} ativo={e.id === estrategia} onEscolher={() => setEstrategia(e.id)} />
         ))}
+        <div className="lg:col-span-3 2xl:col-span-1 flex flex-col">
+          <FunilPontos res={r} nome={estAtual.label} />
+        </div>
       </div>
       {comparativo.length > 1 && (
         <section aria-label="Mesma regra nos outros empreendimentos" className={`${CARTAO} p-4 flex flex-col gap-3`}>
@@ -663,65 +757,7 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
     </div>
   );
 
-  // ── Passo 4: premiação ────────────────────────────────────────────────────
-  const passoPremiacao = (
-    <div className="grid gap-4 2xl:grid-cols-2 items-stretch">
-      <section className={`${CARTAO} p-4 flex flex-col gap-3`}>
-        <header><h2 className="text-heading font-semibold text-zinc-100">Prêmio extra para quem fizer mais visitas</h2></header>
-        <p className="text-body text-zinc-400">
-          Cada visita sustenta <span className="font-semibold text-zinc-100">{reais(r.extraPorVisita, 2)}</span> de prêmio extra.
-          Defina as faixas por corretor no mês; vale só a mais alta alcançada.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-body border-collapse">
-            <thead><tr><th className={TH}>Quem fizer (visitas)</th><th className={TH}>Prêmio de até</th><th className={TH}>Prêmio do catálogo</th><th className={TH}>Vendas esperadas</th></tr></thead>
-            <tbody>
-              {r.faixas.map((fx, i) => (
-                <tr key={i}>
-                  <td className={TD}>
-                    <CampoNumero
-                      className="w-24" min={1} aria-label={`Visitas da faixa ${i + 1}`}
-                      valor={faixas[i]} onValor={v => setFaixas(l => l.map((x, j) => (j === i ? v : x)))}
-                    />
-                  </td>
-                  <td className={`${TD} font-semibold text-zinc-100`}>{reais(Math.floor(fx.maximo))}</td>
-                  <td className={`${TD} ${fx.premio ? 'text-zinc-200' : 'text-amber-300'}`}>
-                    {fx.premio ? `${fx.premio.nome} (${reais(fx.premio.custo)})` : 'Nenhum cabe: aumente as visitas'}
-                  </td>
-                  <td className={`${TD} text-zinc-400`}>{dec(fx.vendas)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className={`${CARTAO} p-4 flex flex-col gap-3`}>
-        <header><h2 className="text-heading font-semibold text-zinc-100">Catálogo neste valor de ponto ({reais(r.valorPonto, 2)})</h2></header>
-        {catalogo.length === 0 ? (
-          <p className="text-body text-zinc-500">Nenhum prêmio com custo em reais no catálogo.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-body border-collapse">
-              <thead><tr><th className={TH}>Prêmio</th><th className={TH}>Custo</th><th className={TH}>Pontos hoje</th><th className={TH}>Pontos indicados</th></tr></thead>
-              <tbody>
-                {r.catalogo.map(c => (
-                  <tr key={c.nome}>
-                    <td className={`${TD} text-zinc-200`}>{c.nome}</td>
-                    <td className={TD}>{reais(c.custo)}</td>
-                    <td className={`${TD} text-zinc-500`}>{c.pontosHoje == null ? '—' : <>{dec(c.pontosHoje)}<Pts /></>}</td>
-                    <td className={`${TD} font-semibold text-blue-300`}>{c.pontosIndicados == null ? '—' : <>{dec(c.pontosIndicados)}<Pts /></>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
-  );
-
-  // ── Passo 5: revisão ──────────────────────────────────────────────────────
+  // ── Passo 4: revisão ──────────────────────────────────────────────────────
   const resumo: { passo: number; itens: [string, string][] }[] = [
     { passo: 0, itens: [
       ['Empreendimento', emp ? emp.nome : '—'],
@@ -737,12 +773,9 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
       ['Pontos', `visita ${r.pontos.visita} pts, proposta ${r.pontos.proposta} pts, venda ${r.pontos.venda} pts`],
       ['Valor do ponto', reais(r.valorPonto, 2)],
     ] },
-    { passo: 3, itens: [
-      ['Prêmio extra', r.faixas.map(fx => `${dec(fx.visitas)} visitas: ${fx.premio?.nome ?? 'nenhum'}`).join(' · ')],
-    ] },
   ];
   const passoRevisao = (
-    <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start">
+    <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-stretch">
       <section aria-label="Resumo" className={`${CARTAO} p-4 flex flex-col gap-3`}>
         <header><h2 className="text-heading font-semibold text-zinc-100">Resumo</h2></header>
         <dl className="flex flex-col divide-y divide-zinc-900 text-body">
@@ -778,7 +811,7 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-body border-collapse">
-            <thead><tr><th className={TH}>Se fechar</th><th className={TH}>Verba gerada</th><th className={TH}>Pontos</th><th className={TH}>Prêmio extra (máx.)</th><th className={TH}>Saldo</th></tr></thead>
+            <thead><tr><th className={TH}>Se fechar</th><th className={TH}>Verba gerada</th><th className={TH}>Pontos</th><th className={TH}>Premiação</th><th className={TH}>Saldo</th></tr></thead>
             <tbody>
               {r.resultados.map(l => (
                 <tr key={l.vendas}>
@@ -795,28 +828,28 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
           </table>
         </div>
         <p className="text-caption text-zinc-500">
-          Considera as visitas da meta, as propostas na taxa informada e o prêmio extra no limite. A verba entra por venda fechada;
+          Considera as visitas da meta, as propostas na taxa informada e a premiação do mês inteira. A verba entra por venda fechada;
           o saldo negativo é o que sairia sem venda que o cubra.
         </p>
       </section>
     </div>
   );
 
-  const conteudo = [passoMetaVerba, passoFunil, passoPontuacao, passoPremiacao, passoRevisao][passo];
+  const conteudo = [passoMetaVerba, passoFunil, passoPontuacao, passoRevisao][passo];
 
   return (
     <div className="flex flex-col gap-4 tabular-nums">
       {/* Filtro do empreendimento: vale para todos os passos, fora dos cards. */}
       {empreendimentos.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="max-w-full overflow-x-auto no-scrollbar">
+          {!projetoFixo && <div className="max-w-full overflow-x-auto no-scrollbar">
             <ControleSegmentado
               ariaLabel="Empreendimento"
               opcoes={empreendimentos.map(e => ({ id: e.id, label: e.nome }))}
               valor={empId}
               onChange={id => { const e = empreendimentos.find(x => x.id === id)!; escolher(e, e.versoes[0]); }}
             />
-          </div>
+          </div>}
           {versoesDistintas.length > 0 && (
             <span className="flex items-center gap-2 text-caption text-zinc-500">
               Tabela
@@ -853,11 +886,25 @@ export default function CalculadoraAba({ onIr }: { onIr?: (aba: GamificacaoAba) 
             <ArrowLeft size={14} aria-hidden /> {PASSOS[passo - 1]}
           </button>
         ) : <span />}
-        {passo < PASSOS.length - 1 && (
-          <button type="button" className={BOTAO_PRIMARIO} onClick={() => ir(passo + 1)}>
-            Avançar: {PASSOS[passo + 1]} <ArrowRight size={14} aria-hidden />
-          </button>
-        )}
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          {onUsar && (
+            <button
+              type="button" className={passo === PASSOS.length - 1 ? BOTAO_PRIMARIO : BOTAO} disabled={r.invalido}
+              title={r.invalido ? 'Complete meta, funil, verba e valor do ponto' : undefined}
+              onClick={() => onUsar({
+                visita: r.pontos.visita, proposta: r.pontos.proposta, venda: r.pontos.venda,
+                valorMeta: Math.round(r.verbaPorVenda * r.fracaoExtra * r.metaVendas * 100) / 100,
+              })}
+            >
+              <Check size={14} aria-hidden /> Usar na campanha
+            </button>
+          )}
+          {passo < PASSOS.length - 1 && (
+            <button type="button" className={BOTAO_PRIMARIO} onClick={() => ir(passo + 1)}>
+              Avançar: {PASSOS[passo + 1]} <ArrowRight size={14} aria-hidden />
+            </button>
+          )}
+        </span>
       </div>
 
       <p className="text-caption text-zinc-500">

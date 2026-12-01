@@ -6,6 +6,7 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ChevronDown, ChevronUp, Loader2, X } from 'lucide-react';
+import { SelectLista } from '../comercial/CampoLista';
 
 export const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60';
 export const EASE = 'duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]';
@@ -65,7 +66,7 @@ export function CampoNumero({ valor, onValor, min, max, step = 1, className = ''
   };
   // Os botões formam uma faixa encostada na borda direita, dentro do campo,
   // separada do número por uma linha (mesma cor da borda do CAMPO).
-  const seta = `flex-1 min-h-0 inline-flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-[#1f1f23] active:bg-[#26262b] transition-colors ${EASE}`;
+  const seta = `flex-1 min-h-0 inline-flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-[#1f1f23] active:bg-[#26262b] transition-colors disabled:opacity-40 disabled:pointer-events-none ${EASE}`;
   return (
     <div className={`relative ${className}`}>
       <input
@@ -75,11 +76,11 @@ export function CampoNumero({ valor, onValor, min, max, step = 1, className = ''
         className={`${CAMPO} w-full pr-9 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${classeInput}`}
       />
       <span className="absolute inset-y-px right-px w-6 flex flex-col border-l border-zinc-800 rounded-r-[7px] overflow-hidden">
-        <button type="button" tabIndex={-1} aria-label="Aumentar" onClick={() => mudar(1)} className={seta}>
+        <button type="button" tabIndex={-1} aria-label="Aumentar" disabled={resto.disabled} onClick={() => mudar(1)} className={seta}>
           <ChevronUp size={12} aria-hidden />
         </button>
         <span aria-hidden className="h-px bg-zinc-800" />
-        <button type="button" tabIndex={-1} aria-label="Diminuir" onClick={() => mudar(-1)} className={seta}>
+        <button type="button" tabIndex={-1} aria-label="Diminuir" disabled={resto.disabled} onClick={() => mudar(-1)} className={seta}>
           <ChevronDown size={12} aria-hidden />
         </button>
       </span>
@@ -151,5 +152,27 @@ export function Indicador({ icone: Icone, titulo, valor, nota, destaque }: {
       <span className="text-metric font-semibold tabular-nums text-zinc-50">{valor}</span>
       {nota && <div className="mt-auto text-caption text-zinc-400">{nota}</div>}
     </section>
+  );
+}
+
+/**
+ * Lista suspensa da Gamificação: o menu próprio do app (SelectLista) com o
+ * visual do CAMPO, no lugar do <select> nativo, que abre o menu do sistema.
+ */
+export function Lista<T extends string>({ valor, onChange, opcoes, ariaLabel, disabled, placeholder, className = 'min-w-[160px]' }: {
+  valor: T | '';
+  onChange: (v: T) => void;
+  opcoes: { value: T; label: string }[];
+  ariaLabel?: string;
+  disabled?: boolean;
+  placeholder?: string;
+  /** Largura do campo (o menu acompanha). */
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <SelectLista value={valor} onChange={v => onChange(v as T)} opcoes={opcoes} ariaLabel={ariaLabel} disabled={disabled}
+        placeholder={placeholder} classeGatilho={`${CAMPO} w-full gap-2 text-left hover:border-zinc-700 disabled:cursor-not-allowed`} />
+    </div>
   );
 }

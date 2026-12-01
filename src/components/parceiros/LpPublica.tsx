@@ -1,25 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, MessageCircle } from 'lucide-react';
+import { ArrowRight, BedDouble, ChevronDown, ChevronLeft, ChevronRight, MapPin, Maximize, MessageCircle } from 'lucide-react';
+import '@fontsource-variable/outfit';
+import '@fontsource-variable/inter';
 import { LP_EMPRESA } from '../../lib/lpCorretorEmpresa';
 import { linkWhatsapp, mesclarLp, slideNoAr, type LpDados } from '../../lib/gamLp';
 
-// Página pública do Programa de Parceiros (etapa 5), no visual próprio da LP
-// (design "LP Programa de Parceiros Uchôa — novo visual"): abertura e chamada
-// final em marinho, seções brancas e cinza-claro alternadas, azul #1D4ED8 de
-// destaque. Diferente do Orbit de propósito: é a vitrine para quem não tem login.
+// Página pública do Programa de Parceiros (etapa 5), na linha visual do site
+// institucional da Uchôa: preto #0A0A0A, cinza-claro #F5F5F5, azul #0056B3 de
+// destaque, cantos retos, títulos em Outfit e texto em Inter, rótulos curtos em
+// maiúsculas espaçadas e abertura com foto em tela cheia. Diferente do Orbit de
+// propósito: é a vitrine para quem não tem login.
 // O conteúdo vem do banco (gam_lp_publica); no Orbit, a mesma página serve de
 // prévia, por isso tudo responde ao tamanho do contêiner (@container, cqi) e
 // não ao da janela.
 
-const MARINHO = 'bg-[#0A1428]';
-const LINHA_ESCURA = 'border-[#22324F]';
-const TEXTO_ESCURO_APOIO = 'text-[#B6C2D9]';
-const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70 focus-visible:ring-offset-2';
-const BTN = `inline-flex items-center justify-center gap-2.5 rounded-xl font-semibold text-[17px] transition-transform duration-150 hover:-translate-y-px ${FOCO}`;
-const BTN_AZUL = `${BTN} h-14 px-6 bg-blue-700 text-white hover:bg-blue-800`;
-const BTN_CONTORNO_ESCURO = `${BTN} h-14 px-5 border border-[#2A3A5C] text-white hover:bg-white/5`;
-const H2 = 'm-0 text-[clamp(30px,3.4cqi,44px)] leading-[1.1] tracking-[-0.03em] font-semibold text-[#0B1220]';
-const WRAP = 'max-w-[1200px] mx-auto px-5 @3xl:px-6';
+const PRETO = 'bg-[#0A0A0A]';
+const TEXTO = 'text-[#0A0A0A]';
+const APOIO = 'text-[#4B5563]';
+const LINHA = 'border-[#E5E7EB]';
+const DISPLAY = "font-['Outfit_Variable',ui-sans-serif,sans-serif]";
+const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0056B3] focus-visible:ring-offset-2';
+const BTN = `inline-flex items-center justify-center gap-2.5 text-[12px] tracking-[0.2em] uppercase font-medium transition-colors duration-300 no-underline ${FOCO}`;
+const BTN_AZUL = `${BTN} h-14 px-8 bg-[#0056B3] text-white hover:bg-[#004494]`;
+const BTN_CONTORNO_CLARO = `${BTN} h-14 px-8 border border-white/50 text-white hover:bg-white hover:text-[#0A0A0A]`;
+const BTN_PRETO = `${BTN} h-12 px-6 bg-[#0A0A0A] text-white hover:bg-[#0A0A0A]/80`;
+const BTN_CONTORNO = `${BTN} h-12 px-6 border border-[#0A0A0A] text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white`;
+const LINK_SUBLINHADO = `inline-flex items-center gap-2 pb-1 border-b border-[#0A0A0A] text-[12px] tracking-[0.2em] uppercase font-semibold ${TEXTO} hover:text-[#0056B3] hover:border-[#0056B3] transition-colors ${FOCO}`;
+const ROTULO = 'block m-0 mb-1 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]';
+const H2 = `m-0 text-balance ${DISPLAY} font-normal text-[36px] @3xl:text-[48px] leading-[1.15] ${TEXTO}`;
+const WRAP = 'max-w-[1400px] mx-auto px-6 @3xl:px-12';
+const SECAO = 'py-14 @3xl:py-20 scroll-mt-4';
 
 const ETAPA: Record<string, { nome: string; apoio: string }> = {
   visita: { nome: 'Visita cadastrada', apoio: 'pontos por visita registrada' },
@@ -45,6 +55,16 @@ const emDias = (n: number) => (n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} 
 function irPara(e: React.MouseEvent, id: string) {
   e.preventDefault();
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Rótulo azul em maiúsculas + título em Outfit, como nas seções do site. */
+function Cabecalho({ id, rotulo, titulo, className = '' }: { id: string; rotulo: string; titulo: string; className?: string }) {
+  return (
+    <div className={className}>
+      <span className={ROTULO}>{rotulo}</span>
+      <h2 id={id} className={H2}>{titulo}</h2>
+    </div>
+  );
 }
 
 export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
@@ -74,6 +94,8 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   const totalExtrato = dados.etapas.reduce((s, e) => s + e.pontos, 0);
   // Foto da seção de vantagens: a primeira vantagem com imagem.
   const fotoVantagens = vantagens.find(v => v.imagem)?.imagem ?? null;
+  const atual = slides[slide];
+  const passar = (d: number) => setSlide(i => (i + d + slides.length) % slides.length);
 
   const nav = [
     vis('campanhas') && dados.etapas.length > 0 && { id: 'como', label: 'Como pontuar' },
@@ -85,27 +107,28 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   // Cada bloco vira uma ou mais seções; o fundo alterna branco e cinza-claro na
   // ordem em que aparecem, para continuar certo quando a ordem muda no Orbit.
   type Secao = { key: string; render: (cinza: boolean) => React.ReactNode };
+  const fundo = (cinza: boolean) => (cinza ? 'bg-[#F5F5F5]' : 'bg-white');
   const secoesDo: Record<string, Secao[]> = {
     abertura: [],
     vantagens: vantagens.length === 0 ? [] : [{
       key: 'vantagens',
       render: cinza => (
-        <section key="vantagens" id="vantagens" aria-labelledby="vantagens-titulo" className={`py-20 @3xl:py-24 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
+        <section key="vantagens" id="vantagens" aria-labelledby="vantagens-titulo" className={`${SECAO} ${fundo(cinza)}`}>
           <div className={`${WRAP} flex flex-wrap gap-10 @3xl:gap-16 items-center`}>
             {fotoVantagens && (
               <img src={fotoVantagens} alt="" loading="lazy"
-                className="flex-[1_1_460px] min-w-0 w-full h-[320px] @3xl:h-[520px] rounded-[20px] object-cover bg-[#DCE3EE]" />
+                className="flex-[1_1_460px] min-w-0 w-full h-[320px] @3xl:h-[560px] object-cover bg-[#E5E7EB]" />
             )}
             <div className="flex-[1_1_440px] min-w-0">
-              <h2 id="vantagens-titulo" className={H2}>{c.vantagens.titulo}</h2>
-              {c.vantagens.texto && <p className="mt-4 text-[17px] leading-relaxed text-slate-600">{c.vantagens.texto}</p>}
-              <ol className="mt-10 p-0 list-none flex flex-col border-b border-slate-300">
+              <Cabecalho id="vantagens-titulo" rotulo="Vantagens" titulo={c.vantagens.titulo} />
+              {c.vantagens.texto && <p className={`mt-5 max-w-md text-[14px] leading-relaxed ${APOIO}`}>{c.vantagens.texto}</p>}
+              <ol className={`mt-10 p-0 list-none flex flex-col border-b ${LINHA}`}>
                 {vantagens.map((v, i) => (
-                  <li key={v.id} className="flex gap-6 py-[22px] border-t border-slate-300">
-                    <span className="text-[14px] font-semibold tabular-nums text-blue-700 pt-1">{String(i + 1).padStart(2, '0')}</span>
+                  <li key={v.id} className={`flex gap-6 py-6 border-t ${LINHA}`}>
+                    <span className="text-[12px] tracking-[0.2em] font-semibold tabular-nums text-[#0056B3] pt-1.5">{String(i + 1).padStart(2, '0')}</span>
                     <div>
-                      <p className="m-0 text-[19px] font-semibold text-[#0B1220]">{v.titulo}</p>
-                      {v.texto && <p className="mt-1.5 text-[16px] leading-relaxed text-slate-600">{v.texto}</p>}
+                      <p className={`m-0 ${DISPLAY} text-[22px] ${TEXTO}`}>{v.titulo}</p>
+                      {v.texto && <p className={`mt-1.5 text-[14px] leading-relaxed ${APOIO}`}>{v.texto}</p>}
                     </div>
                   </li>
                 ))}
@@ -119,29 +142,48 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
     produtos: produtos.length === 0 ? [] : [{
       key: 'produtos',
       render: cinza => (
-        <section key="produtos" id="produtos" aria-labelledby="produtos-titulo" className={`py-20 @3xl:py-28 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
-          <div className={WRAP}>
-            <div className="flex flex-wrap justify-between items-end gap-6">
-              <h2 id="produtos-titulo" className={`${H2} max-w-[600px]`}>{c.produtos.titulo}</h2>
-              {c.produtos.texto && <p className="m-0 max-w-[400px] text-[17px] leading-relaxed text-slate-600">{c.produtos.texto}</p>}
+        <section key="produtos" id="produtos" aria-labelledby="produtos-titulo" className={`${SECAO} ${fundo(cinza)}`}>
+          <div className={`${WRAP} grid grid-cols-1 @5xl:grid-cols-12 gap-12 @5xl:gap-16`}>
+            <div className="@5xl:col-span-4 flex flex-col justify-center">
+              <Cabecalho id="produtos-titulo" rotulo="Empreendimentos" titulo={c.produtos.titulo} />
+              {c.produtos.texto && <p className={`mt-5 text-[14px] font-light leading-relaxed ${APOIO}`}>{c.produtos.texto}</p>}
             </div>
-            <div className="mt-12 grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3 gap-5">
+            <div className="@5xl:col-span-8 grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3 gap-6">
               {produtos.map(p => {
                 const corpo = (
                   <>
-                    <div className="aspect-[4/5] rounded-[18px] overflow-hidden bg-[#DCE3EE]">
-                      {p.foto && <img src={p.foto} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
+                    <div className="relative overflow-hidden h-[400px] mb-5 bg-[#E5E7EB]">
+                      {p.foto && <img src={p.foto} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                      {p.situacao?.trim() && (
+                        <span className="absolute top-4 left-4 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] border border-white text-white transition-colors duration-300 group-hover:bg-[#0A0A0A] group-hover:border-[#0A0A0A]">{p.situacao}</span>
+                      )}
+                      <div className="absolute bottom-4 inset-x-4">
+                        <h3 className={`m-0 ${DISPLAY} font-normal text-[24px] text-white`}>{p.nome}</h3>
+                        {p.bairro?.trim() && (
+                          <p className="m-0 mt-1 flex items-center gap-1 text-[12px] font-light text-white/80">
+                            <MapPin size={12} aria-hidden /> {p.bairro}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 pt-[18px] px-1">
-                      <span className="text-[22px] font-semibold tracking-[-0.02em] text-[#0B1220]">{p.nome}</span>
-                      {p.link && <span className="text-[15px] font-semibold text-blue-700">{p.botao || 'Conhecer'} →</span>}
-                    </div>
-                    {p.resumo && <p className="mt-1.5 px-1 text-[15px] leading-relaxed text-slate-600">{p.resumo}</p>}
+                    {(p.quartos?.trim() || p.area?.trim()) && (
+                      <div className={`mb-3 px-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] font-light ${APOIO}`}>
+                        {p.quartos?.trim() && <span className="inline-flex items-center gap-1.5"><BedDouble size={14} className="opacity-70" aria-hidden />{p.quartos}</span>}
+                        {p.area?.trim() && <span className="inline-flex items-center gap-1.5"><Maximize size={14} className="opacity-70" aria-hidden />{p.area}</span>}
+                      </div>
+                    )}
+                    {p.resumo && <p className={`m-0 mb-3 px-1 text-[13px] font-light leading-relaxed ${APOIO}`}>{p.resumo}</p>}
+                    {p.link && (
+                      <span className={`mt-auto px-1 inline-flex items-center gap-1.5 text-[12px] font-medium ${TEXTO} group-hover:text-[#4B5563] transition-colors`}>
+                        {p.botao || 'Ver detalhes'} <ChevronRight size={14} strokeWidth={1.5} aria-hidden />
+                      </span>
+                    )}
                   </>
                 );
                 return p.link ? (
-                  <a key={p.id} href={p.link} target="_blank" rel="noopener noreferrer" className={`group block rounded-[18px] no-underline ${FOCO}`}>{corpo}</a>
-                ) : <div key={p.id}>{corpo}</div>;
+                  <a key={p.id} href={p.link} target="_blank" rel="noopener noreferrer" className={`group flex flex-col no-underline ${FOCO}`}>{corpo}</a>
+                ) : <div key={p.id} className="group flex flex-col">{corpo}</div>;
               })}
             </div>
           </div>
@@ -153,21 +195,24 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
       ...(dados.etapas.length === 0 ? [] : [{
         key: 'como',
         render: (cinza: boolean) => (
-          <section key="como" id="como" aria-labelledby="como-titulo" className={`py-20 @3xl:py-28 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
+          <section key="como" id="como" aria-labelledby="como-titulo" className={`${SECAO} ${fundo(cinza)}`}>
             <div className={WRAP}>
               <div className="flex flex-wrap justify-between items-end gap-6">
-                <h2 id="como-titulo" className={`${H2} max-w-[560px]`}>{c.campanhas.titulo}</h2>
-                {c.campanhas.texto && <p className="m-0 max-w-[400px] text-[17px] leading-relaxed text-slate-600">{c.campanhas.texto}</p>}
+                <Cabecalho id="como-titulo" rotulo="Como pontuar" titulo={c.campanhas.titulo} className="max-w-[640px]" />
+                {c.campanhas.texto && <p className={`m-0 max-w-md text-[14px] leading-relaxed ${APOIO}`}>{c.campanhas.texto}</p>}
               </div>
-              <div className="mt-14 grid grid-cols-1 @3xl:grid-cols-3 gap-4">
+              <div className={`mt-12 grid grid-cols-1 @3xl:grid-cols-3 border ${LINHA}`}>
                 {dados.etapas.map((e, i) => {
                   const ultima = i === dados.etapas.length - 1;
                   const info = ETAPA[e.etapa] ?? { nome: e.etapa, apoio: 'pontos' };
                   return (
-                    <div key={e.etapa} className={`p-8 rounded-[18px] ${ultima ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-[#0B1220]'}`}>
-                      <p className={`m-0 text-[14px] ${ultima ? 'text-[#DBE6FF]' : 'text-slate-600'}`}>{String(i + 1).padStart(2, '0')} · {info.nome}</p>
-                      <p className="mt-7 text-[clamp(56px,6cqi,72px)] leading-none font-semibold tracking-[-0.04em] tabular-nums">+{num(e.pontos)}</p>
-                      <p className={`mt-2.5 text-[15px] ${ultima ? 'text-[#DBE6FF]' : 'text-slate-600'}`}>{info.apoio}</p>
+                    <div key={e.etapa} className={`p-8 @3xl:p-10 ${i > 0 ? `border-t @3xl:border-t-0 @3xl:border-l ${LINHA}` : ''} ${ultima ? `${PRETO} text-white` : `bg-white ${TEXTO}`}`}>
+                      <p className={`m-0 text-[12px] tracking-[0.2em] uppercase font-semibold ${ultima ? 'text-white/60' : 'text-[#0056B3]'}`}>{String(i + 1).padStart(2, '0')} · {info.nome}</p>
+                      {/* Sem ponto padrão: o maior ponto da etapa entre as campanhas no ar. */}
+                      <p className={`mt-8 ${DISPLAY} text-[clamp(52px,5.4cqi,72px)] leading-none font-semibold tabular-nums`}>
+                        <span className="text-[16px] font-light align-middle mr-2">até</span>+{num(e.pontos)}
+                      </p>
+                      <p className={`mt-3 text-[13px] font-light ${ultima ? 'text-white/70' : APOIO}`}>{info.apoio}</p>
                     </div>
                   );
                 })}
@@ -179,20 +224,25 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
       ...(dados.premios.length === 0 ? [] : [{
         key: 'premios',
         render: (cinza: boolean) => (
-          <section key="premios" id="premios" aria-labelledby="premios-titulo" className={`py-20 @3xl:py-24 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
+          <section key="premios" id="premios" aria-labelledby="premios-titulo" className={`${SECAO} ${fundo(cinza)}`}>
             <div className={WRAP}>
               <div className="flex flex-wrap justify-between items-end gap-6">
-                <h2 id="premios-titulo" className={H2}>{c.campanhas.titulo_premios}</h2>
-                <button type="button" onClick={onEntrar} className={`text-[16px] font-semibold text-blue-700 hover:text-blue-800 rounded ${FOCO}`}>Ver loja completa →</button>
+                <Cabecalho id="premios-titulo" rotulo="Prêmios" titulo={c.campanhas.titulo_premios} />
+                <button type="button" onClick={onEntrar} className={LINK_SUBLINHADO}>Ver loja completa</button>
               </div>
-              <div className="mt-12 grid grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4 gap-3 @3xl:gap-5">
+              <div className="mt-12 grid grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4 gap-4 @3xl:gap-6">
                 {dados.premios.map(p => (
-                  <div key={p.id} className="bg-white rounded-[14px] @3xl:rounded-[18px] overflow-hidden border border-slate-200 flex flex-col">
-                    <img src={p.foto_url} alt="" loading="lazy" className="aspect-square @3xl:aspect-[4/3] w-full object-cover bg-[#DCE3EE]" />
-                    <div className="px-3.5 pt-3 pb-4 @3xl:px-[22px] @3xl:pt-5 @3xl:pb-6">
-                      <p className="m-0 text-[15px] @3xl:text-[17px] font-semibold text-[#0B1220]">{p.nome}</p>
-                      <p className="mt-1.5 @3xl:mt-2 text-[14px] @3xl:text-[15px] font-semibold tabular-nums text-blue-700">{num(p.pontos)} pontos</p>
-                      {p.valor_estimado != null && <p className="mt-1 text-[13px] text-slate-600">Valor estimado: {reais(Number(p.valor_estimado))}</p>}
+                  <div key={p.id} className={`bg-white border ${LINHA} flex flex-col group`}>
+                    {/* Foto inteira, sem corte: se a proporção não for quadrada,
+                        a sobra é preenchida pela própria foto desfocada. */}
+                    <div className="relative aspect-square overflow-hidden bg-[#E5E7EB]">
+                      <img src={p.foto_url} alt="" aria-hidden loading="lazy" className="absolute inset-0 h-full w-full object-cover scale-125 blur-2xl opacity-80" />
+                      <img src={p.foto_url} alt="" loading="lazy" className="relative h-full w-full object-contain transition-transform duration-700 group-hover:scale-105" />
+                    </div>
+                    <div className="px-4 pt-4 pb-5 @3xl:px-6 @3xl:pt-5 @3xl:pb-6">
+                      <p className={`m-0 ${DISPLAY} text-[17px] @3xl:text-[20px] ${TEXTO}`}>{p.nome}</p>
+                      <p className="mt-2 text-[12px] tracking-[0.15em] uppercase font-semibold tabular-nums text-[#0056B3]">{num(p.pontos)} pontos</p>
+                      {p.valor_estimado != null && <p className={`mt-1 text-[12px] font-light ${APOIO}`}>Valor estimado: {reais(Number(p.valor_estimado))}</p>}
                     </div>
                   </div>
                 ))}
@@ -204,29 +254,51 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
       ...(dados.campanhas.length === 0 ? [] : [{
         key: 'campanhas',
         render: (cinza: boolean) => (
-          <section key="campanhas" id="campanhas" aria-labelledby="campanhas-titulo" className={`py-20 @3xl:py-28 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
+          <section key="campanhas" id="campanhas" aria-labelledby="campanhas-titulo" className={`${SECAO} ${fundo(cinza)}`}>
             <div className={WRAP}>
-              <h2 id="campanhas-titulo" className={H2}>Campanhas</h2>
-              <div className="mt-12 flex flex-col gap-5">
+              <Cabecalho id="campanhas-titulo" rotulo="No ar" titulo="Campanhas" />
+              <div className="mt-12 flex flex-col gap-6">
                 {dados.campanhas.map(k => {
                   const ativa = hoje >= k.inicio.slice(0, 10);
                   const selo = ativa ? `Em andamento · termina ${emDias(diasEntre(hoje, k.fim))}` : `Começa ${emDias(diasEntre(hoje, k.inicio))}`;
                   return (
-                    <article key={k.id} className="flex flex-wrap bg-white border border-slate-200 rounded-[20px] overflow-hidden">
+                    <article key={k.id} className={`flex flex-wrap bg-white border ${LINHA} overflow-hidden`}>
                       {k.capa_url && (
-                        <img src={k.capa_url} alt="" loading="lazy" className="flex-[1_1_380px] min-w-0 w-full h-[200px] @3xl:h-auto @3xl:min-h-[280px] object-cover bg-[#DCE3EE]" />
+                        <img src={k.capa_url} alt="" loading="lazy" className="flex-[1_1_380px] min-w-0 w-full h-[220px] @3xl:h-auto @3xl:min-h-[300px] object-cover bg-[#E5E7EB]" />
                       )}
                       <div className="flex-[1_1_440px] min-w-0 p-6 @3xl:p-10 flex flex-col gap-4">
-                        <div className="flex flex-wrap gap-2.5 items-center">
-                          <span className={`inline-flex items-center gap-2 h-[30px] px-3 rounded-full text-[13px] font-semibold ${ativa ? 'bg-[#E8F0FF] text-blue-800' : 'bg-slate-100 text-slate-700'}`}>
-                            {ativa && <span className="size-2 rounded-full bg-blue-700" aria-hidden />}{selo}
-                          </span>
-                          <span className="text-[14px] text-slate-600">{dataBr(k.inicio)} a {dataBr(k.fim)}</span>
+                        <div className="flex flex-wrap gap-3 items-center">
+                          <span className={`inline-flex items-center px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] border ${ativa ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white' : 'border-[#0A0A0A] text-[#0A0A0A]'}`}>{selo}</span>
+                          <span className={`text-[12px] font-light ${APOIO}`}>{dataBr(k.inicio)} a {dataBr(k.fim)}</span>
                         </div>
-                        <h3 className="m-0 text-[22px] @3xl:text-[30px] tracking-[-0.025em] font-semibold text-[#0B1220]">{k.nome}</h3>
-                        {k.descricao && <p className="m-0 text-[16px] leading-relaxed text-slate-600">{k.descricao}</p>}
-                        <button type="button" onClick={onEntrar}
-                          className={`${BTN} self-start mt-2 h-12 px-5 text-[15px] rounded-[10px] ${ativa ? 'bg-[#0B1220] text-white hover:bg-[#1a2333]' : 'border border-slate-300 text-[#0B1220] hover:bg-slate-50'}`}>
+                        <h3 className={`m-0 ${DISPLAY} font-normal text-[26px] @3xl:text-[34px] leading-tight ${TEXTO}`}>{k.nome}</h3>
+                        {k.descricao && <p className={`m-0 text-[14px] leading-relaxed ${APOIO}`}>{k.descricao}</p>}
+                        {(k.pontos ?? []).length > 0 && (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-[13px] text-left border-collapse">
+                              <caption className="sr-only">Pontos por etapa em {k.nome}</caption>
+                              <thead>
+                                <tr className={`text-[11px] tracking-[0.15em] uppercase ${APOIO} border-b ${LINHA}`}>
+                                  <th scope="col" className="py-2.5 pr-4 font-semibold">Empreendimento</th>
+                                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Visita</th>
+                                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Proposta</th>
+                                  <th scope="col" className="py-2.5 font-semibold text-right">Venda</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {k.pontos!.map(p => (
+                                  <tr key={p.empreendimento} className={`border-b ${LINHA} last:border-0`}>
+                                    <th scope="row" className={`py-2.5 pr-4 font-medium ${TEXTO}`}>{p.empreendimento}</th>
+                                    {[p.visita, p.proposta, p.venda].map((v, i) => (
+                                      <td key={i} className={`py-2.5 ${i < 2 ? 'pr-4' : ''} text-right tabular-nums font-semibold ${v > 0 ? 'text-[#0056B3]' : 'text-[#9CA3AF]'}`}>{v > 0 ? `+${num(v)}` : '—'}</td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                        <button type="button" onClick={onEntrar} className={`${ativa ? BTN_PRETO : BTN_CONTORNO} self-start mt-2`}>
                           {ativa ? 'Ver regras e ranking' : 'Entrar para acompanhar'}
                         </button>
                       </div>
@@ -243,19 +315,19 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
     cadastro: (faq.length === 0 && !c.cadastro.regulamento) ? [] : [{
       key: 'duvidas',
       render: cinza => (
-        <section key="duvidas" id="duvidas" aria-labelledby="duvidas-titulo" className={`py-20 @3xl:py-24 scroll-mt-4 ${cinza ? 'bg-[#F4F6FA]' : 'bg-white'}`}>
-          <div className={`${WRAP} flex flex-wrap gap-8 @3xl:gap-12`}>
-            <h2 id="duvidas-titulo" className={`${H2} flex-[1_1_300px]`}>Dúvidas</h2>
-            <div className="flex-[2_1_560px] min-w-0 border-b border-slate-300">
+        <section key="duvidas" id="duvidas" aria-labelledby="duvidas-titulo" className={`${SECAO} ${fundo(cinza)}`}>
+          <div className={`${WRAP} flex flex-wrap gap-8 @3xl:gap-16`}>
+            <Cabecalho id="duvidas-titulo" rotulo="Atendimento" titulo="Dúvidas" className="flex-[1_1_300px]" />
+            <div className={`flex-[2_1_560px] min-w-0 border-b ${LINHA}`}>
               {[...faq.map(f => ({ id: f.id, p: f.pergunta, r: f.resposta })),
                 ...(c.cadastro.regulamento ? [{ id: 'regulamento', p: 'Regulamento do programa', r: c.cadastro.regulamento }] : [])]
                 .map((f, i) => (
-                  <details key={f.id} open={i === 0} className="group border-t border-slate-300 py-6">
-                    <summary className={`flex justify-between items-center gap-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-[17px] @3xl:text-[19px] font-semibold text-[#0B1220] rounded ${FOCO}`}>
+                  <details key={f.id} open={i === 0} className={`group border-t ${LINHA} py-6`}>
+                    <summary className={`flex justify-between items-center gap-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${DISPLAY} text-[18px] @3xl:text-[22px] ${TEXTO} ${FOCO}`}>
                       {f.p}
-                      <ChevronDown size={20} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+                      <ChevronDown size={20} strokeWidth={1.5} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
                     </summary>
-                    <p className="mt-3 text-[16px] leading-relaxed text-slate-600 whitespace-pre-wrap">{f.r}</p>
+                    <p className={`mt-3 text-[14px] leading-relaxed ${APOIO} whitespace-pre-wrap`}>{f.r}</p>
                   </details>
                 ))}
             </div>
@@ -266,92 +338,108 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   };
 
   const secoes = c.blocos.filter(b => b.visivel).flatMap(b => secoesDo[b.id] ?? []);
+  const comFoto = vis('abertura') && slides.length > 0;
 
   return (
-    <div className={`@container bg-white text-[#0B1220] font-sans ${previa ? '' : 'min-h-dvh'}`}>
-      {/* ABERTURA (o cabeçalho fica sempre; o restante segue a visibilidade do bloco) */}
-      <section className={`${MARINHO} text-white`} aria-labelledby={vis('abertura') ? 'abertura-titulo' : undefined}>
-        <div className={WRAP}>
-          <header className={`flex items-center justify-between gap-6 h-[64px] @3xl:h-[76px] border-b ${LINHA_ESCURA}`}>
-            <span className="flex items-center gap-3 min-w-0">
-              <img src={LP_EMPRESA.logoUrl} alt={LP_EMPRESA.nome} className="h-8 @3xl:h-9 w-auto" />
-              <span className={`hidden @sm:inline text-[13px] ${TEXTO_ESCURO_APOIO} pl-3 border-l ${LINHA_ESCURA}`}>Parceiros</span>
-            </span>
-            {nav.length > 0 && (
-              <nav aria-label="Seções" className="hidden @4xl:flex gap-8 text-[15px] font-medium">
-                {nav.map(n => (
-                  <a key={n.id} href={`#${n.id}`} onClick={e => irPara(e, n.id)} className={`text-white/85 hover:text-white no-underline rounded ${FOCO}`}>{n.label}</a>
-                ))}
-              </nav>
-            )}
-            <button type="button" onClick={onEntrar}
-              className={`inline-flex items-center h-11 px-4 @3xl:px-[18px] border ${LINHA_ESCURA} rounded-[10px] text-white font-semibold text-[15px] hover:bg-white/5 ${FOCO}`}>
-              {c.abertura.botao_entrar || 'Entrar'}
-            </button>
+    <div className={`@container bg-white ${TEXTO} font-['Inter_Variable',ui-sans-serif,sans-serif] antialiased ${previa ? '' : 'min-h-dvh'}`}>
+      {/* ABERTURA: foto em tela cheia (o cabeçalho fica sempre; o restante segue a visibilidade do bloco) */}
+      <section className={`relative ${PRETO} text-white overflow-hidden`} aria-labelledby={vis('abertura') ? 'abertura-titulo' : undefined}>
+        {comFoto && (
+          <div className="absolute inset-0" aria-hidden>
+            {slides.map((s, i) => (
+              <img key={s.id} src={s.imagem!} alt="" loading={i === 0 ? 'eager' : 'lazy'}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${i === slide ? 'opacity-100' : 'opacity-0'}`} />
+            ))}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/50" />
+          </div>
+        )}
+
+        <div className={`relative z-10 ${WRAP} flex flex-col ${vis('abertura') ? (previa ? 'min-h-[680px] @3xl:min-h-[760px]' : 'min-h-[100svh]') : ''}`}>
+          <header className="flex items-center justify-between gap-6 h-[76px] @3xl:h-[92px] border-b border-white/10">
+            <img src={LP_EMPRESA.logoUrl} alt={LP_EMPRESA.nome} className="h-10 @3xl:h-12 w-auto shrink-0 brightness-0 invert" />
+            <div className="flex items-center gap-10">
+              {nav.length > 0 && (
+                <nav aria-label="Seções" className="hidden @4xl:flex gap-8 text-[12px] tracking-[0.2em] uppercase font-medium">
+                  {nav.map(n => (
+                    <a key={n.id} href={`#${n.id}`} onClick={e => irPara(e, n.id)} className={`text-white hover:text-white/70 transition-colors no-underline ${FOCO}`}>{n.label}</a>
+                  ))}
+                </nav>
+              )}
+              <button type="button" onClick={onEntrar} className={`${BTN} h-11 px-5 border border-white/50 text-white hover:bg-white hover:text-[#0A0A0A]`}>
+                {c.abertura.botao_entrar || 'Entrar'}
+              </button>
+            </div>
           </header>
 
           {vis('abertura') && (
-            <div className="flex flex-wrap gap-14 items-center pt-10 pb-14 @3xl:pt-[88px] @3xl:pb-[104px]">
-              <div className="flex-[1_1_480px] min-w-0">
-                <p className="m-0 mb-4 @3xl:mb-5 text-[13px] @3xl:text-[14px] font-semibold tracking-[0.08em] uppercase text-[#7FAAFF]">Programa de Parceiros Uchôa</p>
-                <h1 id="abertura-titulo" className="m-0 text-[clamp(40px,5.4cqi,72px)] leading-[1.03] tracking-[-0.035em] font-semibold">{c.abertura.titulo}</h1>
-                {c.abertura.texto && <p className={`mt-5 @3xl:mt-6 max-w-[520px] text-[17px] @3xl:text-[19px] leading-[1.55] ${TEXTO_ESCURO_APOIO}`}>{c.abertura.texto}</p>}
-                <div className="flex flex-col @lg:flex-row @lg:flex-wrap gap-2.5 @lg:gap-3 mt-7 @3xl:mt-9">
-                  <button type="button" onClick={onParticipar} className={BTN_AZUL}>
-                    {c.abertura.botao_participar} <ArrowRight size={18} aria-hidden />
-                  </button>
-                  {whats && (
-                    <a href={whats} target="_blank" rel="noopener noreferrer" className={`${BTN_CONTORNO_ESCURO} no-underline`}>Ainda não tenho cadastro</a>
-                  )}
+            <div className="flex-1 flex flex-col justify-end pt-16 pb-10 @3xl:pb-14">
+              <div className="flex flex-wrap items-end justify-between gap-10">
+                <div className="flex-[1_1_520px] min-w-0 max-w-[760px]">
+                  <p className="m-0 mb-4 text-[12px] tracking-[0.3em] uppercase text-white/80">Programa de Parceiros Uchôa</p>
+                  <h1 id="abertura-titulo" className={`m-0 text-balance ${DISPLAY} font-normal text-[clamp(36px,4.6cqi,72px)] leading-[1.06]`}>{c.abertura.titulo}</h1>
+                  {c.abertura.texto && <p className="mt-5 @3xl:mt-6 max-w-[560px] text-[17px] @3xl:text-[21px] font-light leading-[1.5] text-white/90">{c.abertura.texto}</p>}
+                  <div className="flex flex-col @lg:flex-row @lg:flex-wrap gap-3 mt-8 @3xl:mt-10">
+                    <button type="button" onClick={onParticipar} className={BTN_AZUL}>
+                      {c.abertura.botao_participar} <ArrowRight size={16} strokeWidth={1.5} aria-hidden />
+                    </button>
+                    {whats && (
+                      <a href={whats} target="_blank" rel="noopener noreferrer" className={BTN_CONTORNO_CLARO}>Ainda não tenho cadastro</a>
+                    )}
+                  </div>
+                  {c.abertura.nota && <p className="mt-4 text-[13px] font-light leading-normal text-white/70">{c.abertura.nota}</p>}
                 </div>
-                {c.abertura.nota && <p className={`mt-4 @3xl:mt-[18px] text-[14px] leading-normal ${TEXTO_ESCURO_APOIO}`}>{c.abertura.nota}</p>}
+
+                {dados.etapas.length > 0 && (
+                  <div className={`hidden @4xl:block w-[320px] shrink-0 bg-white ${TEXTO} p-6 shadow-xl`}>
+                    <div className="flex justify-between items-baseline">
+                      <p className="m-0 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]">Seu extrato</p>
+                      <p className={`m-0 text-[12px] font-light ${APOIO}`}>exemplo</p>
+                    </div>
+                    <div className="mt-4 flex flex-col gap-2.5 text-[13px]">
+                      {dados.etapas.map((e, i) => (
+                        <div key={e.etapa} className="flex justify-between">
+                          <span className={`font-light ${APOIO}`}>{ETAPA[e.etapa]?.nome ?? e.etapa}</span>
+                          <span className={`font-semibold tabular-nums ${i === dados.etapas.length - 1 ? 'text-[#0056B3]' : ''}`}>+{num(e.pontos)}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className={`mt-4 pt-4 border-t ${LINHA} flex justify-between items-baseline`}>
+                      <span className="text-[12px] tracking-[0.2em] uppercase font-semibold">Total</span>
+                      <span className={`${DISPLAY} text-[32px] font-semibold tabular-nums`}>{num(totalExtrato)} <span className={`text-[13px] font-light ${APOIO}`}>pts</span></span>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {slides.length > 0 && (
-                <div className="flex-[1_1_440px] min-w-0 relative">
-                  <div className="relative h-[260px] @3xl:h-[540px] rounded-2xl @3xl:rounded-[20px] overflow-hidden bg-[#13213D]">
-                    {slides.map((s, i) => (
-                      <div key={s.id} className={`absolute inset-0 transition-opacity duration-700 ${i === slide ? 'opacity-100' : 'opacity-0'}`} aria-hidden={i !== slide}>
-                        <img src={s.imagem!} alt="" className="h-full w-full object-cover" loading={i === 0 ? 'eager' : 'lazy'} />
-                        {(s.titulo || (s.botao && s.link)) && (
-                          <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2">
-                            {s.titulo && <span className="h-8 inline-flex items-center px-3 rounded-full bg-[#0A1428]/75 backdrop-blur text-[13px] font-semibold text-white">{s.titulo}</span>}
-                            {s.botao && s.link && (
-                              <a href={s.link} target="_blank" rel="noopener noreferrer" tabIndex={i === slide ? 0 : -1}
-                                className={`h-8 inline-flex items-center px-3 rounded-full bg-white text-[13px] font-semibold text-[#0B1220] no-underline ${FOCO}`}>{s.botao} →</a>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                    {slides.length > 1 && (
-                      <div className="absolute top-4 right-4 flex gap-1.5" role="tablist" aria-label="Imagens">
+              {comFoto && (atual?.titulo || (atual?.botao && atual?.link) || slides.length > 1) && (
+                <div className="mt-10 @3xl:mt-14 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
+                    {atual?.titulo && <span className="text-[12px] tracking-[0.3em] uppercase text-white/80">{atual.titulo}</span>}
+                    {atual?.botao && atual?.link && (
+                      <a href={atual.link} target="_blank" rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1.5 pb-0.5 border-b border-white/50 text-[12px] tracking-[0.2em] uppercase font-medium text-white hover:border-white no-underline ${FOCO}`}>
+                        {atual.botao} <ChevronRight size={14} strokeWidth={1.5} aria-hidden />
+                      </a>
+                    )}
+                  </div>
+                  {slides.length > 1 && (
+                    <div className="flex items-center gap-5">
+                      <div className="hidden @lg:flex items-center gap-3" role="tablist" aria-label="Imagens">
                         {slides.map((s, i) => (
                           <button key={s.id} type="button" role="tab" aria-selected={i === slide} aria-label={`Imagem ${i + 1}${s.titulo ? `: ${s.titulo}` : ''}`}
                             onClick={() => setSlide(i)}
-                            className={`h-1.5 rounded-full transition-all ${FOCO} ${i === slide ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'}`} />
+                            className={`h-[2px] transition-all ${FOCO} ${i === slide ? 'w-12 bg-white' : 'w-8 bg-white/40 hover:bg-white/70'}`} />
                         ))}
                       </div>
-                    )}
-                  </div>
-
-                  {dados.etapas.length > 0 && (
-                    <div className="hidden @3xl:block absolute -left-7 -bottom-7 w-[320px] bg-white text-[#0B1220] rounded-2xl p-[22px] shadow-[0_24px_60px_rgba(10,20,40,0.28)]">
-                      <div className="flex justify-between items-baseline">
-                        <p className="m-0 font-semibold text-[15px]">Seu extrato</p>
-                        <p className="m-0 text-[12px] text-slate-600">exemplo</p>
-                      </div>
-                      <div className="mt-3.5 flex flex-col gap-2.5 text-[14px]">
-                        {dados.etapas.map((e, i) => (
-                          <div key={e.etapa} className="flex justify-between">
-                            <span className="text-slate-600">{ETAPA[e.etapa]?.nome ?? e.etapa}</span>
-                            <span className={`font-semibold tabular-nums ${i === dados.etapas.length - 1 ? 'text-blue-700' : ''}`}>+{num(e.pontos)}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="mt-4 pt-3.5 border-t border-slate-200 flex justify-between items-baseline">
-                        <span className="text-[14px] font-semibold">Total</span>
-                        <span className="text-[28px] font-bold tracking-[-0.02em] tabular-nums">{num(totalExtrato)} <span className="text-[14px] font-medium text-slate-600">pts</span></span>
+                      <div className="flex gap-3">
+                        <button type="button" onClick={() => passar(-1)} aria-label="Imagem anterior"
+                          className={`size-12 @3xl:size-14 border border-white/30 flex items-center justify-center text-white hover:bg-white hover:text-[#0A0A0A] transition-colors ${FOCO}`}>
+                          <ChevronLeft size={22} strokeWidth={1} aria-hidden />
+                        </button>
+                        <button type="button" onClick={() => passar(1)} aria-label="Próxima imagem"
+                          className={`size-12 @3xl:size-14 border border-white/30 flex items-center justify-center text-white hover:bg-white hover:text-[#0A0A0A] transition-colors ${FOCO}`}>
+                          <ChevronRight size={22} strokeWidth={1} aria-hidden />
+                        </button>
                       </div>
                     </div>
                   )}
@@ -365,37 +453,41 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
       {secoes.map((s, i) => s.render(i % 2 === 1))}
 
       {/* CHAMADA FINAL e rodapé */}
-      <section className={`${MARINHO} text-white ${vis('cadastro') ? 'pt-20 @3xl:pt-28' : 'pt-10'} ${previa ? 'pb-10' : 'pb-28 @3xl:pb-10'}`} aria-labelledby={vis('cadastro') ? 'cadastro-titulo' : undefined}>
+      <section className={`${PRETO} text-white ${vis('cadastro') ? 'pt-16 @3xl:pt-24' : 'pt-12'} ${previa ? 'pb-12' : 'pb-28 @3xl:pb-12'}`} aria-labelledby={vis('cadastro') ? 'cadastro-titulo' : undefined}>
         {vis('cadastro') && (
-          <div className={`${WRAP} flex flex-wrap justify-between items-center gap-10`}>
-            <div className="max-w-[620px]">
-              <h2 id="cadastro-titulo" className="m-0 text-[clamp(34px,4.2cqi,56px)] leading-[1.05] tracking-[-0.035em] font-semibold">{c.cadastro.titulo}</h2>
-              {c.cadastro.texto && <p className={`mt-[18px] text-[18px] ${TEXTO_ESCURO_APOIO}`}>{c.cadastro.texto}</p>}
+          <div className={`${WRAP} flex flex-wrap justify-between items-end gap-10`}>
+            <div className="max-w-[680px]">
+              <span className="block mb-1 text-[12px] tracking-[0.2em] uppercase font-semibold text-white/60">Participe</span>
+              <h2 id="cadastro-titulo" className={`m-0 text-balance ${DISPLAY} font-normal text-[clamp(36px,4.4cqi,60px)] leading-[1.08]`}>{c.cadastro.titulo}</h2>
+              {c.cadastro.texto && <p className="mt-5 text-[16px] font-light text-white/70">{c.cadastro.texto}</p>}
             </div>
             <div className="flex flex-col @lg:flex-row @lg:flex-wrap gap-3 w-full @lg:w-auto">
               <button type="button" onClick={onParticipar} className={BTN_AZUL}>{c.cadastro.botao}</button>
               {whats && (
-                <a href={whats} target="_blank" rel="noopener noreferrer" className={`${BTN_CONTORNO_ESCURO} no-underline`}>
-                  <MessageCircle size={18} aria-hidden /> Falar no WhatsApp
+                <a href={whats} target="_blank" rel="noopener noreferrer" className={BTN_CONTORNO_CLARO}>
+                  <MessageCircle size={16} strokeWidth={1.5} aria-hidden /> Falar no WhatsApp
                 </a>
               )}
             </div>
           </div>
         )}
-        <div className={`${WRAP} ${vis('cadastro') ? 'mt-20 @3xl:mt-24' : ''}`}>
-          <div className={`pt-7 border-t border-[#1E2C48] flex justify-between flex-wrap gap-4 text-[14px] ${TEXTO_ESCURO_APOIO}`}>
-            <span>{LP_EMPRESA.nome}</span>
-            <span>Já tem senha?{' '}
-              <button type="button" onClick={onEntrar} className={`text-white underline underline-offset-2 rounded ${FOCO}`}>Entrar</button>
-            </span>
+        <div className={`${WRAP} ${vis('cadastro') ? 'mt-16 @3xl:mt-24' : ''}`}>
+          <div className="pt-8 border-t border-white/10 flex justify-between items-center flex-wrap gap-6">
+            <img src={LP_EMPRESA.logoUrl} alt={LP_EMPRESA.nome} className="h-9 w-auto brightness-0 invert opacity-80" />
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-2 text-[12px] font-light text-white/40">
+              <span>© {new Date().getFullYear()} {LP_EMPRESA.nome}</span>
+              <span>Já tem senha?{' '}
+                <button type="button" onClick={onEntrar} className={`text-white/80 hover:text-white underline underline-offset-2 ${FOCO}`}>Entrar</button>
+              </span>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Celular: chamada fixa no rodapé da tela */}
       {!previa && (
-        <div className="@3xl:hidden fixed inset-x-0 bottom-0 z-30 px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200 shadow-[0_-8px_24px_rgba(10,20,40,0.08)]">
-          <button type="button" onClick={onParticipar} className={`${BTN} w-full h-[52px] bg-blue-700 text-white`}>{c.abertura.botao_participar}</button>
+        <div className={`@3xl:hidden fixed inset-x-0 bottom-0 z-30 px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-white border-t ${LINHA}`}>
+          <button type="button" onClick={onParticipar} className={`${BTN_AZUL} w-full h-[52px]`}>{c.abertura.botao_participar}</button>
         </div>
       )}
     </div>

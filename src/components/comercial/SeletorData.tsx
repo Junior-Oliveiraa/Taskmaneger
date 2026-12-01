@@ -33,11 +33,14 @@ const mesDe = (iso: string) => {
 };
 
 /** Data "AAAA-MM-DD". */
-export default function SeletorData({ value, onChange, compacto }: {
+export default function SeletorData({ value, onChange, compacto, disabled, min }: {
   value: string;
   onChange: (v: string) => void;
   /** Versão estreita para células de tabela. */
   compacto?: boolean;
+  disabled?: boolean;
+  /** Data mínima "AAAA-MM-DD": dias anteriores ficam desabilitados e não são aceitos ao digitar. */
+  min?: string;
 }) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +58,8 @@ export default function SeletorData({ value, onChange, compacto }: {
     if (lerDataBr(texto) !== value) setTexto(formatarDataBr(value));
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const abrir = () => { setVisivel(mesDe(value)); setAberto(true); };
+  const antesDoMin = (iso: string) => !!min && !!iso && iso < min;
+  const abrir = () => { if (disabled) return; setVisivel(mesDe(value)); setAberto(true); };
   const escolher = (iso: string) => {
     onChange(iso);
     setTexto(formatarDataBr(iso));
@@ -83,11 +87,13 @@ export default function SeletorData({ value, onChange, compacto }: {
           ref={inputRef}
           inputMode="numeric"
           placeholder="dd/mm/aaaa"
+          disabled={disabled}
           value={texto}
           onChange={e => {
             const t = mascara(e.target.value);
             setTexto(t);
             const iso = lerDataBr(t);
+            if (antesDoMin(iso)) return;
             if (iso || !t) onChange(iso);
             else if (value) onChange('');
           }}
@@ -96,11 +102,12 @@ export default function SeletorData({ value, onChange, compacto }: {
             if (e.key === 'ArrowDown' && e.altKey) { e.preventDefault(); abrir(); }
             else if (e.key === 'Escape' && aberto) { e.preventDefault(); fechar(); }
           }}
-          className={`${gatilhoCls} tabular-nums ${compacto ? 'pl-2 pr-8' : 'pr-10'} ${aberto ? 'border-blue-500/70 ring-2 ring-blue-500/15' : ''}`}
+          className={`${gatilhoCls} tabular-nums ${compacto ? 'pl-2 pr-8' : 'pr-10'} ${aberto ? 'border-blue-500/70 ring-2 ring-blue-500/15' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         />
         <button
           type="button"
           tabIndex={-1}
+          disabled={disabled}
           title="Abrir calendário"
           // Mantém o foco no campo; o clique só alterna o calendário.
           onMouseDown={e => e.preventDefault()}
@@ -135,8 +142,9 @@ export default function SeletorData({ value, onChange, compacto }: {
               <button
                 key={d.iso}
                 type="button"
+                disabled={antesDoMin(d.iso)}
                 onClick={() => escolher(d.iso)}
-                className={`h-8 rounded-lg text-[12px] tabular-nums transition-colors ${
+                className={`h-8 rounded-lg disabled:opacity-30 disabled:pointer-events-none text-[12px] tabular-nums transition-colors ${
                   d.iso === value ? 'bg-blue-600 text-white font-semibold'
                     : d.iso === hoje ? 'text-blue-300 ring-1 ring-inset ring-blue-500/40 hover:bg-zinc-800'
                     : d.doMes ? 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50'
@@ -152,7 +160,7 @@ export default function SeletorData({ value, onChange, compacto }: {
             {value
               ? <button type="button" onClick={() => { onChange(''); setTexto(''); fechar(); }} className="text-[12px] text-zinc-500 hover:text-zinc-200 px-1.5 py-1 rounded-md">Limpar</button>
               : <span />}
-            <button type="button" onClick={() => escolher(hoje)} className="text-[12px] font-medium text-blue-400 hover:text-blue-300 px-1.5 py-1 rounded-md">
+            <button type="button" disabled={antesDoMin(hoje)} onClick={() => escolher(hoje)} className="disabled:opacity-30 disabled:pointer-events-none text-[12px] font-medium text-blue-400 hover:text-blue-300 px-1.5 py-1 rounded-md">
               Hoje
             </button>
           </div>

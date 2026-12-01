@@ -138,7 +138,7 @@ function Vazio({ children }: { children: React.ReactNode }) {
  * Escolha entre opções. Ganha busca quando a lista é longa. Com `criar`, o que
  * foi digitado na busca e não existe na lista pode ser adicionado como novo.
  */
-export function SelectLista({ value, onChange, opcoes, placeholder = 'Selecione…', disabled, textoVazio = 'Nenhuma opção.', criar, compacto, semSeta }: {
+export function SelectLista({ value, onChange, opcoes, placeholder = 'Selecione…', disabled, textoVazio = 'Nenhuma opção.', criar, compacto, semSeta, ariaLabel, classeGatilho }: {
   value: string;
   onChange: (v: string) => void;
   opcoes: OpcaoLista[];
@@ -151,6 +151,10 @@ export function SelectLista({ value, onChange, opcoes, placeholder = 'Selecione�
   compacto?: boolean;
   /** Sem a seta: para campos de uma letra, onde o próprio campo já indica o clique. */
   semSeta?: boolean;
+  /** Nome do campo para leitores de tela, quando não há <label> em volta. */
+  ariaLabel?: string;
+  /** Substitui o visual do campo fechado (ex.: o CAMPO da Gamificação). */
+  classeGatilho?: string;
 }) {
   const id = useId();
   const gatilhoRef = useRef<HTMLButtonElement>(null);
@@ -216,10 +220,11 @@ export function SelectLista({ value, onChange, opcoes, placeholder = 'Selecione�
         role="combobox"
         aria-expanded={aberto}
         aria-controls={`${id}-lista`}
+        aria-label={ariaLabel}
         onClick={() => (aberto ? fechar() : abrir())}
         onKeyDown={teclado}
         title={atual?.curto ? atual.label : undefined}
-        className={`${gatilhoCls} flex items-center text-left ${compacto ? 'gap-1 px-2' : 'gap-2'} ${aberto ? 'border-blue-500/70 ring-2 ring-blue-500/15' : ''}`}
+        className={`${classeGatilho ?? gatilhoCls} flex items-center text-left ${compacto ? 'gap-1 px-2' : 'gap-2'} ${aberto ? 'border-blue-500/70 ring-2 ring-blue-500/15' : ''}`}
       >
         <span className={`truncate flex-1 ${semSeta ? 'text-center' : ''} ${atual ? '' : 'text-zinc-500'}`}>{atual ? (atual.curto ?? atual.label) : placeholder}</span>
         {atual?.detalhe && (

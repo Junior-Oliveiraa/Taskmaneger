@@ -3,16 +3,17 @@
 // aos testes. O banco só exige o regulamento; o resto é conferido aqui antes
 // de liberar o botão "Ativar campanha".
 
+import { camposAPreencher } from './gamRegulamento';
+
 export type Tipo = 'autonomos' | 'corretores' | 'imobiliarias';
 export type EtapaId = 'visita' | 'em_analise' | 'venda';
 export type Saldo = 'ambos' | 'ranking' | 'troca';
 export type Janela = 'semana' | 'mes' | 'campanha';
 
-export interface Peso { project_id: string; peso: number }
 export interface Meta { etapa: EtapaId; quantidade: number; janela: Janela; bonus: number; saldo: Saldo }
 export interface PremioPos { tipo: Tipo; posicao: number; premio_id: string }
 
-export type SecaoId = 'info' | 'publico' | 'empreendimentos' | 'regras' | 'premios' | 'regulamento';
+export type SecaoId = 'info' | 'publico' | 'empreendimentos' | 'regras' | 'regulamento';
 export type Nivel = 'ok' | 'bloqueio' | 'recomendado';
 
 export interface Pendencia {
@@ -33,11 +34,12 @@ export interface EntradaProntidao {
   imobiliarias: string[] | null;
   empreendimentos: string[] | null;
   regulamento: string | null;
-  pesos: Peso[];
   metas: Meta[];
   premiosPos: PremioPos[];
-  /** Pontos de cada etapa (0 = não pontua ou desligada). */
+  /** Maior ponto de cada etapa entre os empreendimentos da campanha (0 = não pontua). Não há ponto padrão. */
   etapas: Record<EtapaId, number>;
+  /** Valor da meta (R$) menos metas e prêmios por posição. Sem ele, a checagem de saldo não roda. */
+  saldoMeta?: { total: number; metas: number; premios: number; saldo: number };
 }
 
 export interface Prontidao {
@@ -90,7 +92,7 @@ export function avaliarCampanha(e: EntradaProntidao): Prontidao {
 
   const etapasZeradas = (Object.keys(e.etapas) as EtapaId[]).filter(et => !(e.etapas[et] > 0));
   add('regras', etapasZeradas.length < 3, {
-    nivel: 'bloqueio', titulo: 'Etapas valem 0 pontos.', detalhe: 'Visita, proposta e venda não pontuam. Configure em Kanban e períodos.', acao: 'Ver pontos',
+    nivel: 'bloqueio', titulo: 'Etapas valem 0 pontos.', detalhe: 'Sem ponto padrão, só pontua o que a campanha define. Informe os pontos de visita, proposta e venda de cada empreendimento.', acao: 'Definir pontos',
   });
   const metasMortas = e.metas.filter(m => !(e.etapas[m.etapa] > 0));
   add('regras', metasMortas.length === 0, {
@@ -106,13 +108,21 @@ export function avaliarCampanha(e: EntradaProntidao): Prontidao {
     detalhe: menor ? `${contarEtapa(menor.quantidade, menor.etapa)} dá +${menor.bonus}; ${contarEtapa(maior.quantidade, maior.etapa)} dão +${maior.bonus}.` : '',
     acao: 'Revisar metas',
   });
-  add('regras', e.metas.length > 0 || e.pesos.length > 0, {
-    nivel: 'recomendado', titulo: 'Sem bônus.', detalhe: 'Sem metas nem pesos, a campanha só soma os pontos normais.', acao: 'Criar meta',
-  });
-
+  if (e.saldoMeta) {
+    const { total, metas, premios, saldo } = e.saldoMeta;
+    const premia = metas > 0 || premios > 0;
+    add('regras', !premia || total > 0, {
+      nivel: 'bloqueio', titulo: 'Sem valor da meta.', detalhe: 'Metas e prêmios por posição saem do valor da meta de cada empreendimento.', acao: 'Informar valor',
+    });
+    add('regras', !premia || total <= 0 || saldo >= 0, {
+      nivel: 'bloqueio', titulo: 'Premiação acima do valor da meta.',
+      detalhe: `Metas e prêmios somam ${(metas + premios).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}; o valor da meta é ${total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`,
+      acao: 'Revisar',
+    });
+  }
   const pps = e.premiosPos.filter(p => e.classificacoes.includes(p.tipo));
-  add('premios', pps.length > 0, { nivel: 'recomendado', titulo: 'Nenhum prêmio por posição.', detalhe: 'O ranking da campanha não premia ninguém.', acao: 'Adicionar' });
-  add('premios', pps.every(p => !!p.premio_id), { nivel: 'bloqueio', titulo: 'Posição sem prêmio.', detalhe: 'Escolha o prêmio de cada posição ou remova a posição.', acao: 'Escolher' });
+  add('regras', pps.length > 0, { nivel: 'recomendado', titulo: 'Nenhum prêmio por posição.', detalhe: 'O ranking da campanha não premia ninguém.', acao: 'Adicionar' });
+  add('regras', pps.every(p => !!p.premio_id), { nivel: 'bloqueio', titulo: 'Posição sem prêmio.', detalhe: 'Escolha o prêmio de cada posição ou remova a posição.', acao: 'Escolher' });
 
   const reg = e.regulamento?.trim() ?? '';
   add('regulamento', reg.length >= REGULAMENTO_MIN, {
@@ -121,10 +131,17 @@ export function avaliarCampanha(e: EntradaProntidao): Prontidao {
     detalhe: reg ? 'Curto demais para cobrir quem participa, como pontua, desempate, prêmios e prazos.' : 'O corretor aceita o regulamento ao abrir a campanha.',
     acao: 'Escrever',
   });
+  const faltam = camposAPreencher(reg);
+  add('regulamento', faltam.length === 0, {
+    nivel: 'bloqueio',
+    titulo: 'Regulamento com campos a preencher.',
+    detalhe: `Preencha ou apague: ${faltam.slice(0, 4).join(', ')}${faltam.length > 4 ? ` e mais ${faltam.length - 4}` : ''}.`,
+    acao: 'Preencher',
+  });
 
   const pendencias = checagens.filter(c => !c.ok).map(c => ({ secao: c.secao, ...c.p }))
     .sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'bloqueio' ? -1 : 1));
-  const secoes = { info: 'ok', publico: 'ok', empreendimentos: 'ok', regras: 'ok', premios: 'ok', regulamento: 'ok' } as Record<SecaoId, Nivel>;
+  const secoes = { info: 'ok', publico: 'ok', empreendimentos: 'ok', regras: 'ok', regulamento: 'ok' } as Record<SecaoId, Nivel>;
   for (const p of pendencias) if (secoes[p.secao] !== 'bloqueio') secoes[p.secao] = p.nivel;
   const bloqueios = pendencias.filter(p => p.nivel === 'bloqueio').length;
   return {
@@ -144,21 +161,14 @@ export function diasAte(data: string, hoje = new Date()): number {
 }
 
 /** Simulação do que um corretor ganha com as regras (não grava nada). */
-export function simular({ qtd, etapas, peso, metas, teto }: {
-  qtd: Record<EtapaId, number>; etapas: Record<EtapaId, number>; peso: number; metas: Meta[]; teto: number | null;
-}): { base: number; bonusPeso: number; bonusMetas: number; bonus: number; total: number } {
-  let base = 0;
-  let bonusPeso = 0;
-  (Object.keys(etapas) as EtapaId[]).forEach(et => {
-    const b = (qtd[et] || 0) * etapas[et];
-    base += b;
-    if (etapas[et] > 0) bonusPeso += Math.round(b * (peso - 1));
-  });
+export function simular({ qtd, etapas, metas, teto }: {
+  qtd: Record<EtapaId, number>; etapas: Record<EtapaId, number>; metas: Meta[]; teto: number | null;
+}): { base: number; bonusMetas: number; bonus: number; total: number } {
+  const base = (Object.keys(etapas) as EtapaId[]).reduce((s, et) => s + (qtd[et] || 0) * etapas[et], 0);
   // Etapa que não pontua não gera lançamento, então não conta para meta.
   const bonusMetas = metas.reduce((s, m) => s + (etapas[m.etapa] > 0 && (qtd[m.etapa] || 0) >= m.quantidade ? m.bonus : 0), 0);
-  const bruto = bonusPeso + bonusMetas;
-  const bonus = teto != null ? Math.min(bruto, teto) : bruto;
-  return { base, bonusPeso, bonusMetas, bonus, total: base + bonus };
+  const bonus = teto != null ? Math.min(bonusMetas, teto) : bonusMetas;
+  return { base, bonusMetas, bonus, total: base + bonus };
 }
 
 /** Fase da campanha (coluna calculada fase_campanha no banco). */

@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coins, Footprints, Gift, HandCoins, ImagePlus, Loader2, Plus, Trash2, Wallet, X } from 'lucide-react';
+import { Coins, Gift, HandCoins, ImagePlus, Loader2, Plus, Trash2, Wallet, X } from 'lucide-react';
 import ControleSegmentado from '../ControleSegmentado';
 import { supabase } from '../../lib/supabase';
 import { usePermissoes } from '../../lib/permissoes';
 import ConfirmModal from '../ConfirmModal';
-import { ETAPA_LABEL } from './KanbanPeriodosAba';
 import { reduzirImagem } from '../../lib/gamificacao';
-import { Aviso, BOTAO, CAMPO, CARTAO, Indicador, Vazio } from './ui';
+import { Aviso, BOTAO, CAMPO, CARTAO, Indicador, Lista, Vazio } from './ui';
 
 // Aba Prêmios e resgates do menu Gamificação (etapa 4a).
 // O valor em reais só existe aqui: o corretor recebe os prêmios pela função
@@ -72,29 +71,28 @@ export default function PremiosResgatesAba() {
   const [premios, setPremios] = useState<Premio[]>([]);
   const [resgates, setResgates] = useState<Resgate[]>([]);
   const [painel, setPainel] = useState<Painel | null>(null);
-  const [etapas, setEtapas] = useState<{ etapa: keyof typeof ETAPA_LABEL; pontos: number; ativa: boolean }[]>([]);
   const [filtro, setFiltro] = useState<'pendentes' | 'entregues' | 'todos'>('pendentes');
+  // Visão do catálogo: lista (tabela) ou loja (cards lado a lado). Lembrada no navegador.
+  const [visao, setVisao] = useState<'lista' | 'loja'>(() => (localStorage.getItem('gam_premios_visao') === 'loja' ? 'loja' : 'lista'));
+  const mudarVisao = (v: 'lista' | 'loja') => { setVisao(v); localStorage.setItem('gam_premios_visao', v); };
   const [editando, setEditando] = useState<(Omit<Premio, 'id'> & { id?: string }) | null>(null);
   const [excluir, setExcluir] = useState<Premio | null>(null);
   const [recusar, setRecusar] = useState<Resgate | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
 
   async function carregar() {
-    const [p, r, pn, et] = await Promise.all([
+    const [p, r, pn] = await Promise.all([
       supabase.from('gam_premios').select('*').order('ordem').order('pontos'),
       supabase.from('gam_resgates')
         .select('id, premio_nome, pontos, situacao, motivo_recusa, pedido_em, entregue_em, gam_participantes(nome)')
         .order('pedido_em', { ascending: false }).limit(300),
       supabase.rpc('gam_painel_premios'),
-      supabase.from('gam_etapas_pontuacao').select('etapa, pontos, ativa'),
     ]);
-    const erro = p.error || r.error || pn.error || et.error;
+    const erro = p.error || r.error || pn.error;
     if (erro) setAviso(erro.message);
     setPremios((p.data ?? []) as Premio[]);
     setResgates((r.data ?? []) as Resgate[]);
     setPainel(((pn.data ?? []) as Painel[])[0] ?? null);
-    const ordem = ['visita', 'em_analise', 'venda'];
-    setEtapas(((et.data ?? []) as any[]).sort((a, b) => ordem.indexOf(a.etapa) - ordem.indexOf(b.etapa)));
     setCarregando(false);
   }
 
@@ -143,10 +141,8 @@ export default function PremiosResgatesAba() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 view-gap-sm">
         <Indicador icone={Coins} titulo="Valor do ponto" valor={vp == null ? '—' : reais(vp)}
           nota="Igual para todos os empreendimentos. Ajuste em Configurações › Valor do ponto; os pontos dos prêmios seguem esse valor." />
-        <Indicador icone={Footprints} titulo="Valor de cada etapa" valor={vp == null ? '—' : reais((etapas.find(e => e.etapa === 'visita')?.pontos ?? 0) * vp)}
-          nota={<span className="flex flex-col gap-0.5">{etapas.map(e => (
-            <span key={e.etapa}>{ETAPA_LABEL[e.etapa]}: <span className="text-zinc-200 tabular-nums">{vp == null ? '—' : reais(e.pontos * vp)}</span> ({e.pontos} pts{e.ativa ? '' : ', desligada'})</span>
-          ))}</span>} />
+        <Indicador icone={Gift} titulo="Prêmios na loja" valor={premios.filter(p => p.ativo && p.forma !== 'campanha').length}
+          nota={`${premios.filter(p => p.ativo && p.forma !== 'troca').length} disponível(is) para prêmios de campanha.`} />
         <Indicador icone={Wallet} titulo="Pontos de troca em aberto" valor={(painel?.pontos_em_aberto ?? 0).toLocaleString('pt-BR')}
           nota={vp == null ? undefined : <>Custo estimado: <span className="text-zinc-200">{reais((painel?.pontos_em_aberto ?? 0) * vp)}</span></>} />
         <Indicador icone={HandCoins} titulo="Resgates em andamento" valor={pendentes.length} destaque={pendentes.length > 0}
@@ -160,15 +156,53 @@ export default function PremiosResgatesAba() {
             <h2 className="text-heading font-semibold text-zinc-100">Catálogo</h2>
             <p className="text-body text-zinc-400">Só prêmios ativos de troca aparecem na loja do corretor. Os de exemplo começam inativos: revise, troque a foto e ative.</p>
           </div>
-          {podeEditar && (
-            <button type="button" className={botao} onClick={() => setEditando({ ...PREMIO_VAZIO, ordem: premios.length + 1 })}>
-              <Plus size={14} /> Novo prêmio
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <ControleSegmentado<'lista' | 'loja'> ariaLabel="Visualização do catálogo" valor={visao} onChange={mudarVisao}
+              opcoes={[{ id: 'lista', label: 'Lista' }, { id: 'loja', label: 'Loja' }]} />
+            {podeEditar && (
+              <button type="button" className={botao} onClick={() => setEditando({ ...PREMIO_VAZIO, ordem: premios.length + 1 })}>
+                <Plus size={14} /> Novo prêmio
+              </button>
+            )}
+          </div>
         </header>
 
         {premios.length === 0 ? (
           <p className="text-body text-zinc-500">Nenhum prêmio cadastrado.</p>
+        ) : visao === 'loja' ? (
+          <ul className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+            {premios.map(p => (
+              <li key={p.id} className={`group rounded-xl border border-zinc-900 bg-[#0c0c0e] overflow-hidden flex flex-col transition-colors hover:border-zinc-800 ${p.ativo ? '' : 'opacity-60 hover:opacity-100'}`}>
+                <div className="relative aspect-square bg-zinc-900 overflow-hidden">
+                  <img src={p.foto_url} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                  <span className={`absolute top-2 left-2 h-6 inline-flex items-center px-2 rounded-md bg-[#08080a]/70 backdrop-blur text-caption font-medium ${p.ativo ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                    {p.ativo ? 'Ativo' : 'Inativo'}
+                  </span>
+                  {p.estoque != null && (
+                    <span className="absolute top-2 right-2 h-6 inline-flex items-center px-2 rounded-md bg-[#08080a]/70 backdrop-blur text-caption font-medium text-zinc-200 tabular-nums">
+                      {p.estoque} em estoque
+                    </span>
+                  )}
+                </div>
+                <div className="p-3 flex-1 flex flex-col gap-1">
+                  <p className="text-body font-medium text-zinc-100">{p.nome}</p>
+                  <p className="text-caption text-zinc-500">{FORMA_LABEL[p.forma]}{p.mostrar_valor_lp ? ' · valor estimado na LP' : ''}</p>
+                  <p className="mt-2 text-heading font-semibold text-blue-300 tabular-nums">
+                    {p.pontos != null ? `${p.pontos.toLocaleString('pt-BR')} pts` : 'Só campanha'}
+                  </p>
+                  <p className="text-caption text-zinc-400 tabular-nums">{reais(p.valor_reais)}{p.pontos ? ` · ${reais(p.valor_reais / p.pontos, 4)} por ponto` : ''}</p>
+                  {podeEditar && (
+                    <div className="mt-auto pt-3 flex items-center gap-2">
+                      <button type="button" className={`${botao} flex-1 justify-center`} onClick={() => setEditando({ ...p })}>Editar</button>
+                      <button type="button" className={`${botao} px-2.5 text-zinc-500 hover:text-red-400`} onClick={() => setExcluir(p)} aria-label={`Excluir ${p.nome}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body">
@@ -452,9 +486,8 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="text-caption text-zinc-500">Forma</span>
-            <select className={campo} value={p.forma} onChange={e => setP({ ...p, forma: e.target.value as Forma })}>
-              {(Object.keys(FORMA_LABEL) as Forma[]).map(f => <option key={f} value={f}>{FORMA_LABEL[f]}</option>)}
-            </select>
+            <Lista<Forma> className="w-full" valor={p.forma} onChange={forma => setP({ ...p, forma })}
+              opcoes={(Object.keys(FORMA_LABEL) as Forma[]).map(f => ({ value: f, label: FORMA_LABEL[f] }))} />
           </label>
           <div className="flex flex-col gap-1">
             <span className="text-caption text-zinc-500">Pontos para resgatar</span>

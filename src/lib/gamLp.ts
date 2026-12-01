@@ -6,7 +6,11 @@ export type BlocoId = 'abertura' | 'vantagens' | 'produtos' | 'campanhas' | 'cad
 
 export interface LpSlide { id: string; imagem: string | null; titulo: string; texto: string; botao: string; link: string; visivel: boolean; inicio: string | null; fim: string | null }
 export interface LpVantagem { id: string; titulo: string; texto: string; imagem: string | null; visivel: boolean }
-export interface LpProduto { id: string; nome: string; resumo: string; foto: string | null; botao: string; link: string; visivel: boolean }
+export interface LpProduto {
+  id: string; nome: string; resumo: string; foto: string | null; botao: string; link: string; visivel: boolean;
+  /** Ficha como no site institucional (texto livre; vazio = não mostra). Ex.: "Lançamento", "Jatiúca", "2 a 3 quartos", "52 a 91 m²". */
+  situacao?: string; bairro?: string; quartos?: string; area?: string;
+}
 export interface LpPergunta { id: string; pergunta: string; resposta: string; visivel: boolean }
 
 export interface LpConteudo {
@@ -23,8 +27,13 @@ export interface LpConteudo {
 /** Dados vivos que a página pública mostra junto com o conteúdo. */
 export interface LpDados {
   conteudo: LpConteudo | null;
-  campanhas: { id: string; nome: string; descricao: string | null; capa_url: string | null; inicio: string; fim: string }[];
-  premios: { id: string; nome: string; descricao: string | null; foto_url: string; pontos: number; valor_estimado: number | null }[];
+  campanhas: {
+    id: string; nome: string; descricao: string | null; capa_url: string | null; inicio: string; fim: string;
+    /** Pontos por empreendimento na campanha (não há ponto padrão). */
+    pontos?: { empreendimento: string; visita: number; proposta: number; venda: number }[];
+  }[];
+  premios:{ id: string; nome: string; descricao: string | null; foto_url: string; pontos: number; valor_estimado: number | null }[];
+  /** Maior ponto de cada etapa entre as campanhas no ar (a LP mostra "até +N"). */
   etapas: { etapa: string; pontos: number }[];
 }
 

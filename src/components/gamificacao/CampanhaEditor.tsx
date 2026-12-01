@@ -1,20 +1,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check, ChevronDown, ImagePlus, Info, Loader2, Lock, Minus, Plus, Trash, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Calculator, Check, ChevronDown, ImagePlus, Info, Loader2, Lock, Minus, Plus, Trash, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { nomeProprio } from '../../lib/gamCorretor';
 import { reduzirImagem } from '../../lib/gamificacao';
+import { REGULAMENTO_CAMPANHA } from '../../lib/gamRegulamento';
 import {
-  avaliarCampanha, metasDesproporcionais, simular, FASE,
-  type EtapaId, type Janela, type Meta, type Nivel, type Peso, type PremioPos, type Saldo, type SecaoId, type Tipo,
+  avaliarCampanha, metasDesproporcionais, FASE,
+  type EtapaId, type Janela, type Meta, type Nivel, type PremioPos, type Saldo, type SecaoId, type Tipo,
 } from '../../lib/gamCampanha';
 import ConfirmModal from '../ConfirmModal';
+import SeletorData from '../comercial/SeletorData';
 import { ETAPA_LABEL } from './KanbanPeriodosAba';
+import CalculadoraAba from './CalculadoraAba';
+import ControleSegmentado from '../ControleSegmentado';
 import { TIPO_LABEL } from './RankingsAba';
-import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAMPO, CARD, FOCO, LINK } from './ui';
+import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, CampoNumero, CARD, FOCO, LINK, Lista } from './ui';
 
 // Cadastro e revisão de uma campanha (etapa 4b). Seções em acordeão com o
 // status de cada uma; "Ativar campanha" só libera sem bloqueios (ver
-// lib/gamCampanha). As regras (público, empreendimentos, pesos, metas, teto)
+// lib/gamCampanha). As regras (público, empreendimentos, pontuação, metas, teto)
 // travam ao ativar; o banco recusa a alteração. Textos, imagem, prêmios e
 // prorrogação do fim continuam editáveis.
 
@@ -45,6 +49,7 @@ const TIPOS: Tipo[] = ['autonomos', 'corretores', 'imobiliarias'];
 const ETAPAS = Object.keys(ETAPA_LABEL) as EtapaId[];
 const SALDO_LABEL: Record<Saldo, string> = { ambos: 'Ranking e troca', ranking: 'Só ranking', troca: 'Só troca' };
 const JANELA_LABEL: Record<Janela, string> = { semana: 'na semana', mes: 'no mês', campanha: 'na campanha' };
+const ETAPA_PLURAL: Record<EtapaId, string> = { visita: 'visitas', em_analise: 'propostas', venda: 'vendas' };
 
 const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataCurta = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
@@ -74,16 +79,17 @@ const SECOES: { id: SecaoId; titulo: string; regra?: boolean }[] = [
   { id: 'info', titulo: 'Informações' },
   { id: 'publico', titulo: 'Público', regra: true },
   { id: 'empreendimentos', titulo: 'Empreendimentos', regra: true },
-  { id: 'regras', titulo: 'Pontos e bônus', regra: true },
-  { id: 'premios', titulo: 'Prêmios' },
+  { id: 'regras', titulo: 'Pontuação' },
   { id: 'regulamento', titulo: 'Regulamento' },
 ];
 
-const MINI = `size-8 [@media(pointer:coarse)]:size-10 shrink-0 inline-flex items-center justify-center rounded-lg border border-white/10 text-zinc-300 hover:bg-[#1f1f23] hover:text-zinc-100 transition-colors disabled:opacity-40 disabled:pointer-events-none ${FOCO}`;
 const ADICIONAR = `self-start inline-flex items-center gap-1 rounded text-body font-medium text-blue-400 hover:text-blue-300 transition-colors ${FOCO}`;
 const REMOVER = `size-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-red-400 hover:bg-[#1f1f23] transition-colors ${FOCO}`;
 const MARCA = 'inline-flex items-center gap-2 text-body text-zinc-300';
 const CHECK = 'h-4 w-4 accent-blue-600';
+
+/** Pontuação de um empreendimento na campanha (gam_campanha_pontos). */
+interface PontosEmp { project_id: string; visita: number; proposta: number; venda: number; valor_meta: number | null }
 
 export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSalvo, onAtivado }: {
   campanha: Campanha | null;
@@ -107,17 +113,23 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     pesos_saldo: campanha?.pesos_saldo ?? 'ambos',
     bonus_teto: campanha?.bonus_teto ?? null,
     contestacao_dias: campanha?.contestacao_dias ?? 5,
-    regulamento: campanha?.regulamento ?? '',
+    // Campanha nova começa com o modelo de regulamento.
+    regulamento: campanha ? (campanha.regulamento ?? '') : REGULAMENTO_CAMPANHA,
   }));
-  const [pesos, setPesos] = useState<Peso[]>([]);
   const [metas, setMetas] = useState<Meta[]>([]);
   const [premiosPos, setPremiosPos] = useState<PremioPos[]>([]);
+  const [pontosEmp, setPontosEmp] = useState<PontosEmp[]>([]);
+  /** Empreendimentos com pontos já gravados. Em campanha ativa, só os sem pontos podem ser preenchidos (uma vez). */
+  const [pontosGravados, setPontosGravados] = useState<Set<string>>(new Set());
+  /** Aba do empreendimento na Pontuação e se a calculadora está aberta nela. */
+  const [abaEmp, setAbaEmp] = useState<string | null>(null);
+  const [calcAberta, setCalcAberta] = useState(false);
 
   const [empreendimentos, setEmpreendimentos] = useState<{ id: string; nome: string }[]>([]);
   const [imobs, setImobs] = useState<{ id: string; nome: string }[]>([]);
   const [premios, setPremios] = useState<{ id: string; nome: string; valor_reais: number; ativo: boolean }[]>([]);
-  const [etapas, setEtapas] = useState<Record<EtapaId, number>>({ visita: 0, em_analise: 0, venda: 0 });
-  const [valorPonto, setValorPonto] = useState<number | null>(null);
+  /** R$ por ponto (gam_config): converte o bônus das metas em reais. */
+  const [valorPonto, setValorPonto] = useState(0.25);
 
   const [capa, setCapa] = useState<Blob | null>(null);
   const [previa, setPrevia] = useState(campanha?.capa_url ?? '');
@@ -131,40 +143,55 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
 
   useEffect(() => {
     (async () => {
-      const [emp, im, pr, et, pn, ps, mt, pp] = await Promise.all([
+      const [emp, im, pr, et, mt, pp, pe] = await Promise.all([
         supabase.rpc('gam_empreendimentos'),
         supabase.from('gam_imobiliarias').select('id, nome').eq('no_cv', true).order('nome'),
         supabase.from('gam_premios').select('id, nome, valor_reais, ativo').in('forma', ['campanha', 'ambos']).order('ordem'),
-        supabase.from('gam_etapas_pontuacao').select('etapa, pontos, ativa'),
-        supabase.rpc('gam_painel_premios'),
-        campanha ? supabase.from('gam_campanha_pesos').select('project_id, peso').eq('campanha_id', campanha.id) : Promise.resolve({ data: [], error: null }),
+        supabase.from('gam_config').select('valor_ponto').eq('id', 'default').maybeSingle(),
         campanha ? supabase.from('gam_campanha_metas').select('etapa, quantidade, janela, bonus, saldo').eq('campanha_id', campanha.id) : Promise.resolve({ data: [], error: null }),
         campanha ? supabase.from('gam_campanha_premios').select('tipo, posicao, premio_id').eq('campanha_id', campanha.id).order('posicao') : Promise.resolve({ data: [], error: null }),
+        campanha ? supabase.from('gam_campanha_pontos').select('project_id, visita, proposta, venda, valor_meta').eq('campanha_id', campanha.id) : Promise.resolve({ data: [], error: null }),
       ]);
-      const e = [emp, im, pr, et, pn, ps, mt, pp].find(r => r.error)?.error;
+      const e = [emp, im, pr, et, mt, pp, pe].find(r => r.error)?.error;
       if (e) setErro(e.message);
       setEmpreendimentos((emp.data ?? []) as any);
       setImobs((im.data ?? []) as any);
       setPremios((pr.data ?? []) as any);
-      const mapa = { visita: 0, em_analise: 0, venda: 0 } as Record<EtapaId, number>;
-      // Etapa desligada não pontua (vale 0), como no banco.
-      ((et.data ?? []) as any[]).forEach(x => { mapa[x.etapa as EtapaId] = x.ativa ? x.pontos : 0; });
-      setEtapas(mapa);
-      setValorPonto(((pn.data ?? []) as any[])[0]?.valor_ponto ?? null);
-      setPesos(((ps.data ?? []) as any[]).map(x => ({ ...x, peso: Number(x.peso) })));
+      setValorPonto(Number((et.data as any)?.valor_ponto) || 0.25);
       setMetas((mt.data ?? []) as Meta[]);
       setPremiosPos((pp.data ?? []) as PremioPos[]);
+      setPontosEmp(((pe.data ?? []) as any[]).map(x => ({ ...x, valor_meta: x.valor_meta == null ? null : Number(x.valor_meta) })));
+      setPontosGravados(new Set(((pe.data ?? []) as any[]).map(x => x.project_id as string)));
       setCarregando(false);
     })();
   }, [campanha]);
 
   useEffect(() => () => { if (previa.startsWith('blob:')) URL.revokeObjectURL(previa); }, [previa]);
 
-  const nomeEmp = useMemo(() => new Map(empreendimentos.map(e => [e.id, e.nome])), [empreendimentos]);
   const empsDaCampanha = c.empreendimentos ? empreendimentos.filter(e => c.empreendimentos!.includes(e.id)) : empreendimentos;
 
-  const prontidao = useMemo(() => avaliarCampanha({ ...c, capa_url: previa || null, pesos, metas, premiosPos, etapas }),
-    [c, previa, pesos, metas, premiosPos, etapas]);
+  // Não há ponto padrão: fora do que a campanha define, a etapa não pontua.
+  // Para a prontidão e as metas, vale o maior ponto da etapa entre os empreendimentos.
+  const etapas = useMemo(() => {
+    const m = { visita: 0, em_analise: 0, venda: 0 } as Record<EtapaId, number>;
+    for (const x of pontosEmp) {
+      if (!empsDaCampanha.some(e => e.id === x.project_id)) continue;
+      m.visita = Math.max(m.visita, x.visita); m.em_analise = Math.max(m.em_analise, x.proposta); m.venda = Math.max(m.venda, x.venda);
+    }
+    return m;
+  }, [pontosEmp, empsDaCampanha]);
+  // Saldo do valor da meta: soma do valor da meta dos empreendimentos, menos as
+  // metas de frequência (um corretor batendo cada uma uma vez) e os prêmios por posição.
+  const saldoMeta = useMemo(() => {
+    const total = empsDaCampanha.reduce((t, e) => t + (pontosEmp.find(x => x.project_id === e.id)?.valor_meta ?? 0), 0);
+    const ptsMetas = metas.reduce((t, m) => t + (m.bonus || 0), 0);
+    const premiosV = premiosPos.filter(p => c.classificacoes.includes(p.tipo))
+      .reduce((t, p) => t + (premios.find(x => x.id === p.premio_id)?.valor_reais ?? 0), 0);
+    const metasV = ptsMetas * valorPonto;
+    return { total, ptsMetas, metas: metasV, premios: premiosV, saldo: total - metasV - premiosV };
+  }, [empsDaCampanha, pontosEmp, metas, premiosPos, premios, c.classificacoes, valorPonto]);
+  const prontidao = useMemo(() => avaliarCampanha({ ...c, capa_url: previa || null, metas, premiosPos, etapas, saldoMeta }),
+    [c, previa, metas, premiosPos, etapas, saldoMeta]);
   const desprop = useMemo(() => new Set(metasDesproporcionais(metas).map(([menor]) => menor)), [metas]);
 
   // Abre a primeira seção com bloqueio (ou Informações, se nova) ao carregar.
@@ -190,6 +217,10 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     return [...s];
   }
 
+  // Os itens obrigatórios que faltam só aparecem dentro das seções depois de
+  // uma tentativa de salvar (antes disso, o editor fica limpo).
+  const [tentouSalvar, setTentouSalvar] = useState(false);
+
   /** Grava a campanha e devolve o id (ou null se não deu). */
   async function gravar(): Promise<string | null> {
     setErro('');
@@ -198,11 +229,9 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     if (c.classificacoes.length === 0) { setErro('Escolha ao menos uma classificação.'); setAberta('publico'); return null; }
     if (c.imobiliarias && c.imobiliarias.length === 0) { setErro('Escolha as imobiliárias ou marque "Todas".'); setAberta('publico'); return null; }
     if (c.empreendimentos && c.empreendimentos.length === 0) { setErro('Escolha os empreendimentos ou marque "Todos".'); setAberta('empreendimentos'); return null; }
-    if (pesos.some(p => !p.project_id || !(p.peso > 1))) { setErro('Cada peso precisa de um empreendimento e de um valor maior que 1.'); setAberta('regras'); return null; }
-    if (new Set(pesos.map(p => p.project_id)).size !== pesos.length) { setErro('Há empreendimento repetido nos pesos.'); setAberta('regras'); return null; }
     if (metas.some(m => !(m.quantidade > 0) || !(m.bonus > 0))) { setErro('Cada meta precisa de quantidade e bônus maiores que zero.'); setAberta('regras'); return null; }
     const pps = premiosPos.filter(p => c.classificacoes.includes(p.tipo));
-    if (pps.some(p => !p.premio_id)) { setErro('Escolha o prêmio de cada posição.'); setAberta('premios'); return null; }
+    if (pps.some(p => !p.premio_id)) { setErro('Escolha o prêmio de cada posição.'); setAberta('regras'); return null; }
 
     setSalvando(true);
     let capa_url = c.capa_url;
@@ -216,7 +245,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     const textos = { nome: c.nome.trim(), descricao: c.descricao?.trim() || null, capa_url, fim: c.fim, regulamento: c.regulamento?.trim() || null };
     const regras = {
       inicio: c.inicio, classificacoes: c.classificacoes, imobiliarias: c.imobiliarias, empreendimentos: c.empreendimentos,
-      pesos_saldo: c.pesos_saldo, bonus_teto: c.bonus_teto,
+      bonus_teto: null,
     };
     const dados = travada
       ? { ...textos, ...(campanha?.resultado_previo_em ? {} : { contestacao_dias: c.contestacao_dias }) }
@@ -232,10 +261,18 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     // Regras (só em rascunho) e prêmios (até publicar ganhadores): troca tudo.
     const passos: (() => PromiseLike<{ error: { message: string } | null }>)[] = [];
     if (!travada) {
-      passos.push(() => supabase.from('gam_campanha_pesos').delete().eq('campanha_id', id!));
-      if (pesos.length) passos.push(() => supabase.from('gam_campanha_pesos').insert(pesos.map(p => ({ ...p, campanha_id: id }))));
       passos.push(() => supabase.from('gam_campanha_metas').delete().eq('campanha_id', id!));
       if (metas.length) passos.push(() => supabase.from('gam_campanha_metas').insert(metas.map(m => ({ ...m, campanha_id: id }))));
+      const pts = pontosEmp.filter(x => empsDaCampanha.some(e => e.id === x.project_id) && (x.visita > 0 || x.proposta > 0 || x.venda > 0 || (x.valor_meta ?? 0) > 0));
+      passos.push(() => supabase.from('gam_campanha_pontos').delete().eq('campanha_id', id!));
+      if (pts.length) passos.push(() => supabase.from('gam_campanha_pontos').insert(pts.map(x => ({ ...x, campanha_id: id }))));
+    }
+    let novosPontos = 0;
+    if (travada && !premiosTravados) {
+      const novos = pontosEmp.filter(x => !pontosGravados.has(x.project_id) && empsDaCampanha.some(e => e.id === x.project_id)
+        && (x.visita > 0 || x.proposta > 0 || x.venda > 0));
+      novosPontos = novos.length;
+      if (novos.length) passos.push(() => supabase.from('gam_campanha_pontos').insert(novos.map(x => ({ ...x, campanha_id: id }))));
     }
     if (!premiosTravados) {
       passos.push(() => supabase.from('gam_campanha_premios').delete().eq('campanha_id', id!));
@@ -245,11 +282,17 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
       const { error } = await p();
       if (error) { setErro(error.message); setSalvando(false); return null; }
     }
+    // Pontos novos numa campanha ativa: as etapas do período passam a pontuar.
+    if (novosPontos) {
+      const { error } = await supabase.rpc('gam_campanha_reprocessar', { p_campanha: id });
+      if (error) { setErro(error.message); setSalvando(false); return null; }
+    }
     setSalvando(false);
     return id;
   }
 
   async function salvar() {
+    setTentouSalvar(true);
     const id = await gravar();
     if (id) onSalvo(id, `"${c.nome.trim()}" salva.`, aberta ?? null);
   }
@@ -262,7 +305,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     const { data, error } = await supabase.rpc('gam_campanha_ativar', { p_campanha: id });
     setSalvando(false);
     if (error) { setErro(error.message); return; }
-    onAtivado(id, `Campanha ativada. ${data ?? 0} bônus lançado(s) com os pontos que já existiam.`);
+    onAtivado(id, `Campanha ativada. ${data ?? 0} lançamento(s) com as etapas que já existiam no período.`);
   }
 
   if (carregando) {
@@ -274,6 +317,13 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const fase = campanha ? FASE[campanha.fase_campanha]?.texto : 'Rascunho';
   const custo = (t: Tipo) => premiosPos.filter(p => p.tipo === t).reduce((s, p) => s + (premios.find(x => x.id === p.premio_id)?.valor_reais ?? 0), 0);
 
+  const pontosDe = (id: string) => pontosEmp.find(x => x.project_id === id) ?? null;
+  const mudarPontos = (id: string, mudanca: Partial<Omit<PontosEmp, 'project_id'>>) => setPontosEmp(ls => {
+    const atual = ls.find(x => x.project_id === id) ?? { project_id: id, visita: 0, proposta: 0, venda: 0, valor_meta: null };
+    return [...ls.filter(x => x.project_id !== id), { ...atual, ...mudanca }];
+  });
+  const empAba = empsDaCampanha.find(e => e.id === abaEmp) ?? empsDaCampanha[0] ?? null;
+
   const resumo: Record<SecaoId, string> = {
     info: [c.inicio && c.fim ? `${dataCurta(c.inicio)} a ${dataCurta(c.fim)}` : 'Sem período', previa ? 'com imagem de capa' : 'sem imagem de capa'].join(' · '),
     publico: c.classificacoes.length
@@ -281,11 +331,85 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
       : 'Ninguém',
     empreendimentos: c.empreendimentos === null ? 'Todos' : empsDaCampanha.map(e => e.nome).join(', ') || 'Nenhum',
     regras: pendSecao('regras').filter(p => p.nivel === 'bloqueio').map(p => p.titulo.replace(/\.$/, '')).join(' · ')
-      || [metas.length ? `${metas.length} meta(s)` : 'Sem metas', pesos.length ? `${pesos.length} peso(s)` : '', c.bonus_teto ? `teto ${num(c.bonus_teto)}` : ''].filter(Boolean).join(' · '),
-    premios: c.classificacoes.filter(t => premiosPos.some(p => p.tipo === t))
-      .map(t => `${TIPO_LABEL[t]}: ${premiosPos.filter(p => p.tipo === t).length} posição(ões)`).join(' · ') || 'Nenhum prêmio por posição',
+      || [
+        `${empsDaCampanha.filter(e => pontosDe(e.id)).length} de ${empsDaCampanha.length} empreendimento(s) com pontuação`,
+        metas.length ? `${metas.length} meta(s) de frequência` : '',
+        c.classificacoes.filter(t => premiosPos.some(p => p.tipo === t))
+          .map(t => `${TIPO_LABEL[t]}: ${premiosPos.filter(p => p.tipo === t).length} posição(ões)`).join(' · ') || 'Nenhum prêmio por posição',
+      ].filter(Boolean).join(' · '),
     regulamento: pendSecao('regulamento')[0]?.titulo.replace(/\.$/, '') ?? `${(c.regulamento ?? '').trim().split(/\s+/).length} palavras`,
   };
+
+  const mudarMeta = (i: number, mudanca: Partial<Meta>) => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, ...mudanca } : x)));
+  const saldoBox = (
+    <div className={`${CAIXA} px-3 py-2.5 flex flex-col gap-1 text-caption text-zinc-400`} aria-live="polite">
+      <div className="flex flex-wrap justify-between gap-2">
+        <span>Valor da meta{empsDaCampanha.length > 1 ? ` (soma de ${empsDaCampanha.length} empreendimentos)` : ''}</span>
+        <span className="tabular-nums text-zinc-200">{reais(saldoMeta.total)}</span>
+      </div>
+      <div className="flex flex-wrap justify-between gap-2">
+        <span>Metas de frequência ({num(saldoMeta.ptsMetas)} pts × {reais(valorPonto)}, um corretor batendo cada meta uma vez)</span>
+        <span className="tabular-nums text-zinc-200">− {reais(saldoMeta.metas)}</span>
+      </div>
+      <div className="flex flex-wrap justify-between gap-2">
+        <span>Prêmios por posição</span>
+        <span className="tabular-nums text-zinc-200">− {reais(saldoMeta.premios)}</span>
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 border-t border-zinc-900 pt-1">
+        <span className="text-zinc-300">Saldo para premiar</span>
+        <span className={`tabular-nums font-medium ${saldoMeta.saldo < 0 ? 'text-red-300' : 'text-zinc-100'}`}>{reais(saldoMeta.saldo)}</span>
+      </div>
+      {saldoMeta.total <= 0 && <p className="text-red-300">Informe o valor da meta (ou use a calculadora) em cada empreendimento para poder premiar.</p>}
+      {saldoMeta.total > 0 && saldoMeta.saldo < 0 && <p className="text-red-300">Metas e prêmios passam do valor da meta. Reduza o bônus, troque os prêmios ou aumente o valor da meta.</p>}
+    </div>
+  );
+  const metasFrequencia = (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <span className="text-body font-medium text-zinc-200">Metas de frequência</span>
+        <span className="text-caption text-zinc-500">Valem para todos os empreendimentos da campanha</span>
+      </div>
+      {metas.length === 0 ? (
+        <p className="text-caption text-zinc-500">Nenhuma meta. Ex.: 3 visitas na semana valem +30 pts.</p>
+      ) : (
+        <ul className={`${CAIXA} m-0 p-0 list-none divide-y divide-zinc-900`}>
+          {metas.map((m, i) => (
+            <li key={i} className="flex flex-col gap-1.5 px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-body text-zinc-400">
+                <CampoNumero className="w-20" min={1} disabled={travada} aria-label="Quantidade" valor={String(m.quantidade)}
+                  onValor={v => mudarMeta(i, { quantidade: Math.max(1, Math.floor(Number(v) || 1)) })} />
+                <Lista<EtapaId> className="w-36" disabled={travada} valor={m.etapa} ariaLabel="Etapa" onChange={etapa => mudarMeta(i, { etapa })}
+                  opcoes={ETAPAS.map(et => ({ value: et, label: ETAPA_PLURAL[et] }))} />
+                <Lista<Janela> className="w-44" disabled={travada} valor={m.janela} ariaLabel="Período" onChange={janela => mudarMeta(i, { janela })}
+                  opcoes={(Object.keys(JANELA_LABEL) as Janela[]).map(jn => ({ value: jn, label: JANELA_LABEL[jn] }))} />
+                <span>valem +</span>
+                <CampoNumero className="w-24" min={1} step={10} disabled={travada} aria-label="Bônus em pontos" valor={String(m.bonus)}
+                  classeInput={desprop.has(m) ? '!border-red-400/70' : ''}
+                  onValor={v => mudarMeta(i, { bonus: Math.max(1, Math.floor(Number(v) || 1)) })} />
+                <span>pts em</span>
+                <Lista<Saldo> className="w-40" disabled={travada} valor={m.saldo} ariaLabel="Vai para" onChange={saldo => mudarMeta(i, { saldo })}
+                  opcoes={(Object.keys(SALDO_LABEL) as Saldo[]).map(sd => ({ value: sd, label: SALDO_LABEL[sd].toLowerCase() }))} />
+                <span className="text-caption text-zinc-500 tabular-nums">= {reais((m.bonus || 0) * valorPonto)} por corretor</span>
+                {!travada && (
+                  <button type="button" className={`${REMOVER} ml-auto`} onClick={() => setMetas(ls => ls.filter((_, j) => j !== i))} aria-label="Remover meta">
+                    <Trash size={14} />
+                  </button>
+                )}
+              </div>
+              {desprop.has(m) && <p className="text-caption text-red-300">Pedir menos dá mais bônus que outra meta da mesma etapa. A etapa ou o bônus estão certos?</p>}
+              {!(etapas[m.etapa] > 0) && <p className="text-caption text-red-300">{ETAPA_LABEL[m.etapa]} não pontua, então esta meta nunca é atingida.</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {metas.length > 0 && saldoBox}
+      {!travada && (
+        <button type="button" className={ADICIONAR} onClick={() => setMetas(ls => [...ls, { etapa: 'visita', quantidade: 3, janela: 'semana', bonus: 30, saldo: 'ambos' }])}>
+          <Plus size={14} /> Adicionar meta de frequência
+        </button>
+      )}
+    </div>
+  );
 
   const conteudo: Record<SecaoId, React.ReactNode> = {
     info: (
@@ -298,15 +422,15 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
           <span className="text-caption text-zinc-400">Resumo (aparece para o corretor)</span>
           <textarea className={`${AREA_TEXTO} min-h-[88px]`} value={c.descricao ?? ''} onChange={e => setC({ ...c, descricao: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <span className="text-caption text-zinc-400">Início</span>
-          <input type="date" className={CAMPO} value={c.inicio} disabled={travada} onChange={e => setC({ ...c, inicio: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1.5">
+          <SeletorData value={c.inicio} disabled={travada} onChange={v => setC({ ...c, inicio: v })} />
+        </div>
+        <div className="flex flex-col gap-1.5">
           <span className="text-caption text-zinc-400">Fim{travada ? ' (só prorrogar)' : ''}</span>
-          <input type="date" className={CAMPO} value={c.fim} min={travada ? campanha!.fim : undefined}
-            disabled={!!campanha?.resultado_previo_em} onChange={e => setC({ ...c, fim: e.target.value })} />
-        </label>
+          <SeletorData value={c.fim} min={travada ? campanha!.fim : c.inicio || undefined}
+            disabled={!!campanha?.resultado_previo_em} onChange={v => setC({ ...c, fim: v })} />
+        </div>
         <label className="flex flex-col gap-1.5">
           <span className="text-caption text-zinc-400">Contestação (dias)</span>
           <input type="number" min={0} max={60} className={`${CAMPO} tabular-nums`} value={c.contestacao_dias}
@@ -380,71 +504,92 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
       </div>
     ),
     regras: (
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <h3 className="text-heading font-semibold text-zinc-100">Metas de frequência</h3>
-          {metas.length === 0 && <p className="text-caption text-zinc-500">Nenhuma meta. Ex.: 3 visitas na semana dão +30 pontos.</p>}
-          {metas.map((m, i) => (
-            <div key={i} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <input type="number" min={1} className={`${CAMPO} w-20 tabular-nums`} disabled={travada} value={m.quantidade} aria-label="Quantidade"
-                  onChange={e => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, quantidade: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : x)))} />
-                <select className={CAMPO} disabled={travada} value={m.etapa} aria-label="Etapa" onChange={e => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, etapa: e.target.value as EtapaId } : x)))}>
-                  {ETAPAS.map(et => <option key={et} value={et}>{ETAPA_LABEL[et]}</option>)}
-                </select>
-                <select className={CAMPO} disabled={travada} value={m.janela} aria-label="Janela" onChange={e => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, janela: e.target.value as Janela } : x)))}>
-                  {(Object.keys(JANELA_LABEL) as Janela[]).map(jn => <option key={jn} value={jn}>{JANELA_LABEL[jn]}</option>)}
-                </select>
-                <span className="text-body text-zinc-400">dão +</span>
-                <input type="number" min={1} className={`${CAMPO} w-24 tabular-nums ${desprop.has(m) ? '!border-red-400/70' : ''}`} disabled={travada} value={m.bonus} aria-label="Bônus em pontos"
-                  onChange={e => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, bonus: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : x)))} />
-                <span className="text-body text-zinc-400">pts para</span>
-                <select className={CAMPO} disabled={travada} value={m.saldo} aria-label="Saldo" onChange={e => setMetas(ls => ls.map((x, j) => (j === i ? { ...x, saldo: e.target.value as Saldo } : x)))}>
-                  {(Object.keys(SALDO_LABEL) as Saldo[]).map(s => <option key={s} value={s}>{SALDO_LABEL[s].toLowerCase()}</option>)}
-                </select>
-                {!travada && <button type="button" className={REMOVER} onClick={() => setMetas(ls => ls.filter((_, j) => j !== i))} aria-label="Remover meta"><Trash size={14} /></button>}
+      <div className="flex flex-col gap-6">
+        {empsDaCampanha.length === 0 ? (
+          <p className="text-body text-zinc-500">Escolha os empreendimentos da campanha para definir a pontuação de cada um.</p>
+        ) : empAba && (() => {
+          const pt = pontosDe(empAba.id);
+          const ptsTravados = travada && (premiosTravados || pontosGravados.has(empAba.id));
+          const campoPts = (k: 'visita' | 'proposta' | 'venda', rotulo: string) => (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-caption text-zinc-400">{rotulo}</span>
+              <span className="flex items-center gap-1.5">
+                <CampoNumero className="w-28" min={0} step={1} disabled={ptsTravados} aria-label={`${rotulo} em ${empAba.nome}`}
+                  valor={pt?.[k] ? String(pt[k]) : ''} placeholder="0"
+                  onValor={v => mudarPontos(empAba.id, { [k]: Math.max(0, Math.floor(Number(v) || 0)) })} />
+                <span className="text-caption text-zinc-500">pts</span>
+              </span>
+            </label>
+          );
+          return (
+            <div className="flex flex-col gap-5">
+              <div className="max-w-full overflow-x-auto no-scrollbar">
+                <ControleSegmentado
+                  ariaLabel="Empreendimento"
+                  opcoes={empsDaCampanha.map(e => ({ id: e.id, label: e.nome }))}
+                  valor={empAba.id}
+                  onChange={id => { setAbaEmp(id); setCalcAberta(false); }}
+                />
               </div>
-              {desprop.has(m) && <p className="text-caption text-red-300">Pedir menos dá mais bônus que outra meta da mesma etapa. A etapa ou o bônus estão certos?</p>}
-              {!(etapas[m.etapa] > 0) && <p className="text-caption text-red-300">{ETAPA_LABEL[m.etapa]} não pontua, então esta meta nunca é atingida.</p>}
-            </div>
-          ))}
-          {!travada && <button type="button" className={ADICIONAR} onClick={() => setMetas(ls => [...ls, { etapa: 'visita', quantidade: 3, janela: 'semana', bonus: 30, saldo: 'ambos' }])}><Plus size={14} /> Adicionar meta</button>}
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <h3 className="text-heading font-semibold text-zinc-100">Peso por empreendimento</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body text-zinc-400">O extra vai para</span>
-            <select className={CAMPO} disabled={travada} value={c.pesos_saldo} onChange={e => setC({ ...c, pesos_saldo: e.target.value as Saldo })}>
-              {(Object.keys(SALDO_LABEL) as Saldo[]).map(s => <option key={s} value={s}>{SALDO_LABEL[s].toLowerCase()}</option>)}
-            </select>
-          </div>
-          {pesos.map((p, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2">
-              <select className={CAMPO} disabled={travada} value={p.project_id} aria-label="Empreendimento" onChange={e => setPesos(ls => ls.map((x, j) => (j === i ? { ...x, project_id: e.target.value } : x)))}>
-                <option value="">Empreendimento…</option>
-                {empsDaCampanha.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
-              </select>
-              <span className="text-body text-zinc-400">vale</span>
-              <input type="number" min={1.1} max={10} step={0.1} className={`${CAMPO} w-24 tabular-nums`} disabled={travada} aria-label="Peso"
-                value={p.peso} onChange={e => setPesos(ls => ls.map((x, j) => (j === i ? { ...x, peso: Number(e.target.value) } : x)))} />
-              <span className="text-body text-zinc-400">x</span>
-              {!travada && <button type="button" className={REMOVER} onClick={() => setPesos(ls => ls.filter((_, j) => j !== i))} aria-label="Remover peso"><Trash size={14} /></button>}
-            </div>
-          ))}
-          {!travada && <button type="button" className={ADICIONAR} onClick={() => setPesos(ls => [...ls, { project_id: '', peso: 2 }])}><Plus size={14} /> Adicionar peso</button>}
-        </div>
+              <div className="flex flex-col gap-2">
+                <h3 className="text-heading font-semibold text-zinc-100">Pontuação</h3>
+                <div className="flex flex-wrap items-end gap-4">
+                  {campoPts('visita', 'Visitas')}
+                  {campoPts('proposta', 'Propostas')}
+                  {campoPts('venda', 'Vendas')}
+                  {!ptsTravados && (
+                    <button type="button" className={calcAberta ? BOTAO : BOTAO_PRIMARIO} aria-expanded={calcAberta} onClick={() => setCalcAberta(v => !v)}>
+                      <Calculator size={14} aria-hidden /> {calcAberta ? 'Fechar calculadora' : 'Calcular'}
+                    </button>
+                  )}
+                </div>
+                {travada && !ptsTravados && (
+                  <p className="text-caption text-amber-300">
+                    {empAba.nome} ainda não tem pontos nesta campanha: preencha uma vez (ou use a calculadora) e salve. Depois de salvo, trava.
+                  </p>
+                )}
+                <p className="text-caption text-zinc-500">
+                  Durante a campanha, cada etapa em {empAba.nome} vale estes pontos. Não há ponto padrão: em branco ou 0, a etapa não pontua
+                  neste empreendimento, e fora de campanha nada pontua.
+                </p>
+              </div>
 
-        <label className="flex flex-wrap items-center gap-3">
-          <span className="text-body text-zinc-400">Teto de bônus por corretor na campanha</span>
-          <input type="number" min={1} className={`${CAMPO} w-28 tabular-nums`} disabled={travada} placeholder="Sem teto"
-            value={c.bonus_teto ?? ''} onChange={e => setC({ ...c, bonus_teto: e.target.value === '' ? null : Math.max(1, Math.floor(Number(e.target.value) || 1)) })} />
-        </label>
-      </div>
-    ),
-    premios: (
-      <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-4">
+                <h3 className="text-heading font-semibold text-zinc-100">Metas</h3>
+                <div className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-caption text-zinc-400">Valor da meta (R$)</span>
+                    <CampoNumero className="w-40" min={0} step={50} disabled={ptsTravados} aria-label={`Valor da meta em ${empAba.nome}`}
+                      valor={pt?.valor_meta == null ? '' : String(pt.valor_meta)} placeholder="0"
+                      onValor={v => mudarPontos(empAba.id, { valor_meta: v === '' ? null : Math.max(0, Number(v) || 0) })} />
+                  </label>
+                  <p className="text-caption text-zinc-500">Verba para premiar quem alcança a meta em {empAba.nome}. A calculadora sugere a fatia de premiação do mês.</p>
+                </div>
+                {metasFrequencia}
+              </div>
+
+              {calcAberta && !ptsTravados && (
+                <div className="rounded-xl border border-zinc-800 bg-[#0c0c0e] p-4">
+                  <CalculadoraAba
+                    key={empAba.id}
+                    projetoFixo={empAba.id}
+                    onUsar={v => {
+                      mudarPontos(empAba.id, { visita: v.visita, proposta: v.proposta, venda: v.venda, valor_meta: v.valorMeta });
+                      setCalcAberta(false);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+
+      <div className="flex flex-col gap-4 border-t border-zinc-900 pt-5">
+        <h3 className="text-heading font-semibold text-zinc-100">Prêmios por posição</h3>
         <p className="text-caption text-zinc-400">Não consomem pontos. Ao publicar os ganhadores, entram em Resgates para aprovar e entregar. Na classificação de imobiliárias, quem recebe é o dono.</p>
+        {saldoBox}
         {premios.length === 0 && <p className="text-body text-zinc-500">Cadastre prêmios com forma "Só campanha" ou "Troca e campanha" em Prêmios e resgates.</p>}
         {c.classificacoes.map(t => {
           const lista = premiosPos.filter(p => p.tipo === t).sort((a, b) => a.posicao - b.posicao);
@@ -457,11 +602,9 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
               {lista.map(p => (
                 <div key={p.posicao} className="flex flex-wrap items-center gap-2">
                   <span className="w-10 text-body text-zinc-400 tabular-nums">{p.posicao}º</span>
-                  <select className={`${CAMPO} min-w-[240px]`} disabled={premiosTravados} value={p.premio_id} aria-label={`Prêmio do ${p.posicao}º lugar`}
-                    onChange={e => setPremiosPos(ls => ls.map(x => (x.tipo === t && x.posicao === p.posicao ? { ...x, premio_id: e.target.value } : x)))}>
-                    <option value="">Prêmio…</option>
-                    {premios.map(pr => <option key={pr.id} value={pr.id}>{pr.nome}{pr.ativo ? '' : ' (inativo)'} · {reais(pr.valor_reais)}</option>)}
-                  </select>
+                  <Lista className="min-w-[240px]" disabled={premiosTravados} valor={p.premio_id} ariaLabel={`Prêmio do ${p.posicao}º lugar`} placeholder="Prêmio…"
+                    onChange={premio_id => setPremiosPos(ls => ls.map(x => (x.tipo === t && x.posicao === p.posicao ? { ...x, premio_id } : x)))}
+                    opcoes={premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` }))} />
                   {!premiosTravados && p.posicao === lista.length && (
                     <button type="button" className={REMOVER} onClick={() => setPremiosPos(ls => ls.filter(x => !(x.tipo === t && x.posicao === p.posicao)))} aria-label="Remover posição"><Trash size={14} /></button>
                   )}
@@ -476,10 +619,11 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
           );
         })}
       </div>
+      </div>
     ),
     regulamento: (
       <label className="flex flex-col gap-1.5">
-        <span className="text-caption text-zinc-400">O corretor aceita ao abrir a campanha pela primeira vez. Com prêmio por posição, valide com o jurídico (Lei 5.768/71).</span>
+        <span className="text-caption text-zinc-400">O corretor aceita ao abrir a campanha pela primeira vez. Preencha os trechos entre [colchetes] e apague as opções que não se aplicam. Com prêmio por posição, valide com o jurídico (Lei 5.768/71).</span>
         <textarea className={`${AREA_TEXTO} min-h-[200px]`} value={c.regulamento ?? ''} onChange={e => setC({ ...c, regulamento: e.target.value })}
           placeholder="Quem participa, como pontua, critérios de desempate, prêmios e prazos." />
       </label>
@@ -525,7 +669,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
             const aberto = aberta === s.id;
             const situacao = travada && s.regra ? 'travado' : prontidao.secoes[s.id];
             const nivel = situacao === 'travado' ? null : NIVEL[situacao];
-            const pend = pendSecao(s.id);
+            const pend = tentouSalvar ? pendSecao(s.id).filter(p => p.nivel === 'bloqueio') : [];
             return (
               <div key={s.id} className="border-b border-zinc-900 last:border-0">
                 <button
@@ -563,13 +707,12 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
           })}
         </div>
 
-        <Simulador etapas={etapas} valorPonto={valorPonto} pesos={pesos.filter(p => p.project_id)} metas={metas} nomeEmp={nomeEmp} teto={c.bonus_teto} />
       </div>
 
       <ConfirmModal
         isOpen={confirmarAtivar}
         title="Ativar campanha"
-        message="A campanha é salva e ativada. As regras travam (público, empreendimentos, pesos, metas e teto) e os pontos já lançados no período recebem os bônus. Não dá para voltar a rascunho."
+        message="A campanha é salva e ativada. As regras travam (público, empreendimentos, pontuação, metas e teto) e os pontos já lançados no período recebem os bônus. Não dá para voltar a rascunho."
         confirmText="Ativar"
         onConfirm={ativar}
         onCancel={() => setConfirmarAtivar(false)}
@@ -630,73 +773,5 @@ function CapaCampanha({ previa, onEscolher }: { previa: string; onEscolher: () =
         </p>
       )}
     </div>
-  );
-}
-
-// Simulação para o administrador: não grava nada. Supõe que tudo cai numa
-// mesma janela de cada meta e num mesmo empreendimento.
-function Simulador({ etapas, valorPonto, pesos, metas, nomeEmp, teto }: {
-  etapas: Record<EtapaId, number>;
-  valorPonto: number | null;
-  pesos: Peso[];
-  metas: Meta[];
-  nomeEmp: Map<string, string>;
-  teto: number | null;
-}) {
-  const [qtd, setQtd] = useState<Record<EtapaId, number>>({ visita: 0, em_analise: 0, venda: 0 });
-  const [emp, setEmp] = useState('');
-  const peso = pesos.find(p => p.project_id === emp)?.peso ?? 1;
-  const r = simular({ qtd, etapas, peso, metas, teto });
-  const mudar = (et: EtapaId, n: number) => setQtd(q => ({ ...q, [et]: Math.max(0, Math.floor(n || 0)) }));
-  const algumaQtd = ETAPAS.some(et => qtd[et] > 0);
-
-  return (
-    <aside aria-labelledby="titulo-simulador" className={`${CARD} flex-[1_1_300px] p-4 flex flex-col gap-4 lg:sticky lg:top-4`}>
-      <div>
-        <h2 id="titulo-simulador" className="text-heading font-semibold text-zinc-100">Simulador</h2>
-        <p className="mt-0.5 text-caption text-zinc-400">O que um corretor ganha com estas regras. Não grava nada.</p>
-      </div>
-
-      {pesos.length > 0 && (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-caption text-zinc-400">Empreendimento</span>
-          <select className={CAMPO} value={emp} onChange={e => setEmp(e.target.value)}>
-            <option value="">Sem peso</option>
-            {pesos.map(p => <option key={p.project_id} value={p.project_id}>{nomeEmp.get(p.project_id) ?? p.project_id} · {p.peso}x</option>)}
-          </select>
-        </label>
-      )}
-
-      <div className="flex flex-col gap-2">
-        {ETAPAS.map(et => (
-          <div key={et} className="flex items-center gap-2">
-            <span className="flex-1 min-w-0 text-body text-zinc-300">
-              {ETAPA_LABEL[et]}
-              <span className={`block text-caption ${etapas[et] > 0 ? 'text-zinc-500' : 'text-red-300'}`}>{etapas[et] > 0 ? `${num(etapas[et])} pts cada` : 'não pontua'}</span>
-            </span>
-            <button type="button" className={MINI} onClick={() => mudar(et, qtd[et] - 1)} disabled={qtd[et] === 0} aria-label={`Diminuir ${ETAPA_LABEL[et]}`}><Minus size={14} /></button>
-            <input type="number" min={0} className={`${CAMPO} w-14 px-1 text-center tabular-nums`} value={qtd[et]} aria-label={ETAPA_LABEL[et]} onChange={e => mudar(et, Number(e.target.value))} />
-            <button type="button" className={MINI} onClick={() => mudar(et, qtd[et] + 1)} aria-label={`Aumentar ${ETAPA_LABEL[et]}`}><Plus size={14} /></button>
-          </div>
-        ))}
-      </div>
-
-      <div aria-live="polite" className="border-t border-zinc-900 pt-4">
-        <p className="flex items-baseline gap-2">
-          <span className="text-metric font-semibold tabular-nums text-zinc-50">{num(r.total)}</span>
-          <span className="text-body text-zinc-400">pontos</span>
-        </p>
-        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-body">
-          <dt className="text-zinc-400">Pontos das etapas</dt>
-          <dd className={`text-right tabular-nums ${algumaQtd && r.base === 0 ? 'text-red-300' : 'text-zinc-200'}`}>{num(r.base)}</dd>
-          {pesos.length > 0 && <><dt className="text-zinc-400">Bônus do peso</dt><dd className="text-right tabular-nums text-zinc-200">{num(r.bonusPeso)}</dd></>}
-          <dt className="text-zinc-400">Bônus de metas</dt>
-          <dd className="text-right tabular-nums text-zinc-200">{num(r.bonusMetas)}</dd>
-          {teto != null && r.bonusPeso + r.bonusMetas > teto && <><dt className="text-zinc-400">Teto aplicado</dt><dd className="text-right tabular-nums text-zinc-200">{num(teto)}</dd></>}
-          <dt className="text-zinc-400">Equivale a</dt>
-          <dd className="text-right tabular-nums text-zinc-200">{valorPonto == null ? 'Sem prêmios ativos' : reais(r.total * valorPonto)}</dd>
-        </dl>
-      </div>
-    </aside>
   );
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import ControleSegmentado from '../ControleSegmentado';
-import { Aviso, CARD, Carregando, FOCO, Vazio } from './ui';
+import { Aviso, CARD, Carregando, FOCO, Lista, Vazio } from './ui';
 
 // Auditoria da Gamificação (etapa 6): quem mudou o quê e quando. Só master e
 // administrador (o banco recusa os demais). Os registros são gravados pelos
@@ -49,7 +49,7 @@ const CAMPO: Record<string, string> = {
   no_cv: 'No CV', autoriza_nome_ranking: 'Autoriza nome', autoriza_foto_ranking: 'Autoriza foto', foto_path: 'Foto do corretor',
   peso: 'Peso', quantidade: 'Quantidade', janela: 'Janela', bonus: 'Bônus', saldo: 'Vai para', posicao: 'Posição',
   classificacoes: 'Classificações', empreendimentos: 'Empreendimentos', imobiliarias: 'Imobiliárias', bonus_teto: 'Teto de bônus',
-  contestacao_dias: 'Dias de contestação', pesos_saldo: 'Peso vai para', etapa: 'Etapa', tipo: 'Tipo', perfil: 'Perfil',
+  contestacao_dias: 'Dias de contestação', pesos_saldo: 'Extra vai para', etapa: 'Etapa', tipo: 'Tipo', perfil: 'Perfil',
   mensagem: 'Mensagem', email: 'E-mail', telefone: 'Telefone', creci: 'CRECI', cnpj: 'CNPJ', ordem: 'Ordem',
 };
 const IGNORAR = new Set(['atualizado_em', 'atualizado_por', 'criado_em', 'criado_por', 'id', 'rascunho', 'publicado', 'publicado_por', 'ativada_por', 'ganhadores_por', 'aprovado_por', 'entregue_por', 'recusado_por', 'respondido_por']);
@@ -117,7 +117,6 @@ export default function AuditoriaAba() {
     return [...m.entries()];
   }, [filtrada]);
 
-  const select = 'h-8 rounded-lg bg-[#0c0c0e] border border-zinc-800 px-3 text-body text-zinc-100 [color-scheme:dark]';
 
   return (
     <div className="flex flex-col gap-4">
@@ -126,14 +125,10 @@ export default function AuditoriaAba() {
         <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-900 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-heading font-semibold text-zinc-100 mr-1">Histórico</h2>
-            <select className={select} value={tabela} onChange={e => setTabela(e.target.value)} aria-label="Tipo de registro">
-              <option value="">Todos os tipos</option>
-              {Object.entries(TABELA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <select className={select} value={usuario} onChange={e => setUsuario(e.target.value)} aria-label="Pessoa">
-              <option value="">Todas as pessoas</option>
-              {pessoas.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-            </select>
+            <Lista ariaLabel="Tipo de registro" className="w-48" valor={tabela} onChange={setTabela}
+              opcoes={[{ value: '', label: 'Todos os tipos' }, ...Object.entries(TABELA).map(([k, v]) => ({ value: k, label: v }))]} />
+            <Lista ariaLabel="Pessoa" className="w-48" valor={usuario} onChange={setUsuario}
+              opcoes={[{ value: '', label: 'Todas as pessoas' }, ...pessoas.map(([id, nome]) => ({ value: id, label: nome }))]} />
           </div>
           <ControleSegmentado<Periodo> ariaLabel="Período" valor={periodo} onChange={setPeriodo}
             opcoes={[{ id: 'hoje', label: 'Hoje' }, { id: '7', label: '7 dias' }, { id: '30', label: '30 dias' }, { id: '90', label: '90 dias' }]} />

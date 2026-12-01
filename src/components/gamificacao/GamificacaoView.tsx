@@ -11,7 +11,6 @@ import CampanhasAba from './CampanhasAba';
 import AdministrarLpAba from './AdministrarLpAba';
 import PainelAba from './PainelAba';
 import AuditoriaAba from './AuditoriaAba';
-import CalculadoraAba from './CalculadoraAba';
 import ValorPontoAba from './ValorPontoAba';
 
 // Telas do menu Gamificação. Cada aba tem título e descrição; as que ainda não
@@ -130,8 +129,6 @@ export default function GamificacaoView() {
             <PremiosResgatesAba />
           ) : atual.id === 'valor_ponto' ? (
             <ValorPontoAba />
-          ) : atual.id === 'calculadora' ? (
-            <CalculadoraAba onIr={setAba} />
           ) : (
             <div className={CARD}><Vazio icone={Construction} titulo="Em construção" texto="Esta tela entra numa próxima etapa do programa." /></div>
           )}

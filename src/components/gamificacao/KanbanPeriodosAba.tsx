@@ -64,10 +64,9 @@ export default function KanbanPeriodosAba() {
   const [aviso, setAviso] = useState('');
   const [lancamento, setLancamento] = useState('');
   const [diasResgate, setDiasResgate] = useState(15);
-  // R$ por ponto, só para mostrar o equivalente das etapas. Altera em
+  // R$ por ponto, só para mostrar. Altera em
   // Configurações › Valor do ponto (ValorPontoAba).
   const [valorPonto, setValorPonto] = useState(0.25);
-  const [etapas, setEtapas] = useState<Etapa[]>([]);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [salvandoConfig, setSalvandoConfig] = useState(false);
@@ -76,20 +75,17 @@ export default function KanbanPeriodosAba() {
   const [excluir, setExcluir] = useState<Periodo | null>(null);
 
   async function carregar() {
-    const [cfg, ets, pers, evs] = await Promise.all([
+    const [cfg, pers, evs] = await Promise.all([
       supabase.from('gam_config').select('lancamento_em, dias_resgate_apos_fim, valor_ponto').eq('id', 'default').maybeSingle(),
-      supabase.from('gam_etapas_pontuacao').select('etapa, pontos, ativa'),
       supabase.from('gam_periodos').select('id, nome, inicio, fim_acumulo, limite_resgate').order('inicio', { ascending: false }),
       supabase.from('gam_eventos').select('id, proposta_id, etapa, alcancada_em, corretor_texto, situacao, motivo')
         .order('alcancada_em', { ascending: false }).limit(200),
     ]);
-    const erro = cfg.error || ets.error || pers.error || evs.error;
+    const erro = cfg.error || pers.error || evs.error;
     if (erro) setAviso(erro.message);
     setLancamento(cfg.data?.lancamento_em ?? '');
     setDiasResgate(cfg.data?.dias_resgate_apos_fim ?? 15);
     setValorPonto(Number(cfg.data?.valor_ponto) || 0.25);
-    const ordem: EtapaId[] = ['visita', 'em_analise', 'venda'];
-    setEtapas(((ets.data ?? []) as Etapa[]).sort((a, b) => ordem.indexOf(a.etapa) - ordem.indexOf(b.etapa)));
     setPeriodos((pers.data ?? []) as Periodo[]);
 
     // Número e cliente do card (quem não tem acesso ao Comercial vê só o evento).
@@ -111,13 +107,8 @@ export default function KanbanPeriodosAba() {
     setAviso('');
     const r1 = await supabase.from('gam_config').update({ lancamento_em: lancamento || null }).eq('id', 'default');
     let erro = r1.error?.message ?? '';
-    for (const e of etapas) {
-      if (erro) break;
-      const r = await supabase.from('gam_etapas_pontuacao').update({ pontos: e.pontos, ativa: e.ativa }).eq('etapa', e.etapa);
-      if (r.error) erro = r.error.message;
-    }
     setAviso(erro ? `Não foi possível salvar: ${erro}`
-      : 'Configuração salva. Vale para as próximas etapas alcançadas; o que já pontuou não muda.');
+      : 'Data de lançamento salva.');
     setSalvandoConfig(false);
   }
 
@@ -167,8 +158,9 @@ export default function KanbanPeriodosAba() {
         <header>
           <h2 className="text-heading font-semibold text-zinc-100">Pontuação</h2>
           <p className="text-body text-zinc-400">
-            Cada etapa pontua uma vez por card, para o corretor do card, se ele já tinha ativado a conta no Programa de Parceiros.
-            Os pontos entram igualmente no saldo de ranking e no de troca.
+            Não há ponto padrão: uma etapa só pontua dentro de uma campanha ativa que cubra o empreendimento e o corretor do card,
+            com os pontos definidos para aquele empreendimento na campanha. Cada etapa pontua uma vez por card, para o corretor do card,
+            se ele já tinha ativado a conta, e entra igualmente no saldo de ranking e no de troca.
           </p>
         </header>
 
@@ -184,38 +176,10 @@ export default function KanbanPeriodosAba() {
           <span className="text-caption text-zinc-500">Igual para todo o programa. Altera em Configurações › Valor do ponto.</span>
         </div>
 
-        <div className="flex flex-col gap-2">
-          {etapas.map((et, i) => (
-            <div key={et.etapa} className="flex flex-wrap items-center gap-3">
-              <span className="w-48 text-body text-zinc-300">{ETAPA_LABEL[et.etapa]}</span>
-              <input
-                type="number" min={0} step={1}
-                className={`${campo} w-28 tabular-nums`}
-                value={et.pontos}
-                disabled={!podeEditar}
-                onChange={e => setEtapas(ls => ls.map((x, j) => (j === i ? { ...x, pontos: Math.max(0, Math.floor(Number(e.target.value) || 0)) } : x)))}
-                aria-label={`Pontos de ${ETAPA_LABEL[et.etapa]}`}
-              />
-              <span className="text-body text-zinc-500">
-                pontos
-                {valorPonto > 0 && <span className="text-caption"> · {(et.pontos * valorPonto).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>}
-              </span>
-              <label className="inline-flex items-center gap-2 text-body text-zinc-300">
-                <input
-                  type="checkbox" className="h-4 w-4 accent-blue-600"
-                  checked={et.ativa} disabled={!podeEditar}
-                  onChange={e => setEtapas(ls => ls.map((x, j) => (j === i ? { ...x, ativa: e.target.checked } : x)))}
-                />
-                Pontua
-              </label>
-            </div>
-          ))}
-        </div>
-
         {podeEditar && (
           <div>
             <button type="button" className={botao} onClick={salvarConfig} disabled={salvandoConfig}>
-              {salvandoConfig && <Loader2 size={14} className="animate-spin" />} Salvar pontuação
+              {salvandoConfig && <Loader2 size={14} className="animate-spin" />} Salvar lançamento
             </button>
           </div>
         )}

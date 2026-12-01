@@ -70,8 +70,8 @@ export default function ValorPontoAba() {
           <h2 className="text-heading font-semibold text-zinc-100">Valor do ponto</h2>
           <p className="text-body text-zinc-400">
             Um valor só para todo o programa e todos os empreendimentos: o corretor junta pontos de vários produtos e troca
-            no mesmo catálogo. O que muda de um empreendimento para outro é quantos pontos cada etapa rende (Calculadora de
-            premiação), nunca quanto vale o ponto.
+            no mesmo catálogo. O que muda de um empreendimento para outro é quantos pontos cada etapa rende (calculadora da
+            campanha), nunca quanto vale o ponto.
           </p>
         </header>
 

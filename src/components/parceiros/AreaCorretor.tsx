@@ -7,7 +7,7 @@ import { LP_EMPRESA } from '../../lib/lpCorretorEmpresa';
 import type { LpConteudo } from '../../lib/gamLp';
 import CampanhasCorretor, { MinhasRevisoes, PedirRevisao } from './CampanhasCorretor';
 import ControleSegmentado from '../ControleSegmentado';
-import { BOTAO, BOTAO_PRIMARIO, CARD, FOCO, Indicador, Vazio } from '../gamificacao/ui';
+import { BOTAO, BOTAO_PRIMARIO, CARD, FOCO, Indicador, Lista, Vazio } from '../gamificacao/ui';
 
 // Área do corretor no Programa de Parceiros. Mesma estrutura visual do Orbit
 // (Início, Minhas tarefas, Caixa de entrada): saudação, indicadores, cards com
@@ -312,10 +312,8 @@ function Rankings({ texto }: { texto: string }) {
   const seletor = lista.dados.length <= 3
     ? <ControleSegmentado<string> ariaLabel="Ranking" opcoes={lista.dados.map(r => ({ id: r.id, label: r.nome }))} valor={sel} onChange={setSel} />
     : (
-      <select className="h-8 rounded-lg bg-[#0c0c0e] border border-zinc-800 px-3 text-body text-zinc-100 [color-scheme:dark]"
-        value={sel ?? ''} onChange={e => setSel(e.target.value)} aria-label="Ranking">
-        {lista.dados.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
-      </select>
+      <Lista className="min-w-[180px]" valor={sel ?? ''} onChange={setSel} ariaLabel="Ranking"
+        opcoes={lista.dados.map(r => ({ value: r.id, label: r.nome }))} />
     );
 
   return (

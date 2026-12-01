@@ -5,7 +5,7 @@ import { nomeProprio } from '../../lib/gamCorretor';
 import { usePermissoes } from '../../lib/permissoes';
 import {
   avaliarCampanha, CICLO, diasAte, FASE, passoDoCiclo,
-  type EtapaId, type Meta, type Peso, type PremioPos, type Prontidao, type SecaoId,
+  type EtapaId, type Meta, type PremioPos, type Prontidao, type SecaoId,
 } from '../../lib/gamCampanha';
 import ConfirmModal from '../ConfirmModal';
 import CampanhaEditor, { Campanha, Tipo } from './CampanhaEditor';
@@ -134,15 +134,14 @@ export default function CampanhasAba() {
   const [excluir, setExcluir] = useState<Campanha | null>(null);
 
   async function carregar() {
-    const [c, k, et, emp] = await Promise.all([
+    const [c, k, emp] = await Promise.all([
       supabase.from('gam_campanhas').select('*, fase_campanha').order('inicio', { ascending: false }),
       supabase.from('gam_contestacoes')
         .select('id, mensagem, resposta, situacao, criado_em, campanha_id, gam_participantes(nome), gam_campanhas(nome)')
         .order('situacao').order('criado_em', { ascending: false }).limit(200),
-      supabase.from('gam_etapas_pontuacao').select('etapa, pontos, ativa'),
       supabase.rpc('gam_empreendimentos'),
     ]);
-    const erro = [c, k, et, emp].find(r => r.error)?.error;
+    const erro = [c, k, emp].find(r => r.error)?.error;
     if (erro) setAviso(erro.message);
     const lista = (c.data ?? []) as Campanha[];
     setCampanhas(lista);
@@ -153,20 +152,20 @@ export default function CampanhasAba() {
     const rascunhos = lista.filter(x => x.fase_campanha === 'rascunho');
     if (rascunhos.length) {
       const ids = rascunhos.map(x => x.id);
-      const [ps, mt, pp] = await Promise.all([
-        supabase.from('gam_campanha_pesos').select('campanha_id, project_id, peso').in('campanha_id', ids),
+      const [mt, pp, pts] = await Promise.all([
         supabase.from('gam_campanha_metas').select('campanha_id, etapa, quantidade, janela, bonus, saldo').in('campanha_id', ids),
         supabase.from('gam_campanha_premios').select('campanha_id, tipo, posicao, premio_id').in('campanha_id', ids),
+        supabase.from('gam_campanha_pontos').select('campanha_id, visita, proposta, venda').in('campanha_id', ids),
       ]);
-      const etapas = { visita: 0, em_analise: 0, venda: 0 } as Record<EtapaId, number>;
-      ((et.data ?? []) as any[]).forEach(x => { etapas[x.etapa as EtapaId] = x.ativa ? x.pontos : 0; });
       const de = <T,>(rows: any[] | null, id: string) => ((rows ?? []) as any[]).filter(r => r.campanha_id === id) as T[];
       setProntidoes(Object.fromEntries(rascunhos.map(r => [r.id, avaliarCampanha({
         ...r,
-        pesos: de<Peso>(ps.data, r.id).map(p => ({ ...p, peso: Number(p.peso) })),
         metas: de<Meta>(mt.data, r.id),
         premiosPos: de<PremioPos>(pp.data, r.id),
-        etapas,
+        // Sem ponto padrão: vale o maior ponto da etapa entre os empreendimentos da campanha.
+        etapas: de<{ visita: number; proposta: number; venda: number }>(pts.data, r.id).reduce(
+          (m, x) => ({ visita: Math.max(m.visita, x.visita), em_analise: Math.max(m.em_analise, x.proposta), venda: Math.max(m.venda, x.venda) }),
+          { visita: 0, em_analise: 0, venda: 0 } as Record<EtapaId, number>),
       })])));
     } else setProntidoes({});
     setCarregando(false);

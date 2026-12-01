@@ -94,7 +94,7 @@ Uma tabela de permissões por ranking e perfil (autônomo, corretor de imobiliá
 - **Campanha**: nome, imagem de capa, período (início e fim), público, empreendimentos, regras, prêmios por posição e regulamento.
 - **Público**: todos, só autônomos, só corretores de imobiliárias ou imobiliárias escolhidas.
 - **Regras**, valendo só para eventos do público e dos empreendimentos da campanha, dentro do período:
-  - **Peso por empreendimento**: ex.: empreendimento A vale 2x. O extra (pontos da etapa × (peso − 1)) entra como lançamento de bônus no extrato.
+  - **Pontuação por empreendimento** (substituiu o peso em 01/12/2026): cada empreendimento tem pontos próprios de visita, proposta e venda, sugeridos pela Calculadora a partir do VGV. A diferença para o ponto padrão entra como lançamento de bônus no extrato.
   - **Meta de frequência**: ex.: 3 visitas na semana dão +30. Janela por semana (seg–dom), por mês ou pela campanha toda. Credita uma vez por janela, no momento em que a meta é atingida.
   - **Limite**: teto de bônus por corretor na campanha (opcional).
 - **Classificação da campanha**: soma dos pontos do período da campanha (base + bônus), só do público e empreendimentos dela. Reaproveita o cálculo dos rankings (mesmo desempate).

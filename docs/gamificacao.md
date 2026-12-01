@@ -78,7 +78,7 @@ Regras [DEFINIDO]:
 - O administrador pode retirar pontos manualmente em caso de erro ou fraude, com motivo registrado.
 [SUGESTÃO] Se os pontos retirados já tiverem sido gastos, o saldo de troca fica negativo até ser compensado.
 
-Regras configuráveis: peso por empreendimento, meta de frequência, bônus por período e limites.
+Regras configuráveis: pontuação por empreendimento (sugerida pela Calculadora a partir do VGV), meta de frequência, bônus por período e limites.
 Exemplo: 3 visitas na semana dão +30, e o empreendimento A vale 2x. Duas visitas comuns e uma no A somam 10 + 10 + 20 + 30 = 70 pontos.
 
 Campanhas: cada uma tem nome, período, público, empreendimentos, regras, prêmios, imagens e regulamento. Ciclo: rascunho, ativa, apuração, contestação ([SUGESTÃO] 5 dias) e ganhadores publicados.
