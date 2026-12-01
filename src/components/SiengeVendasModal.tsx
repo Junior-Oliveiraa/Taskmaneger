@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TabelaAgrupadaOrbit from './TabelaAgrupadaOrbit';
+import { fetchLpCorretorConfigs } from '../lib/api';
 import { ArrowLeft, Table2, Building2, ChevronDown, ChevronUp, TrendingUp, TrendingDown, History, Minus, Plus, X, Check, Search, Calculator, Columns3, Upload, Download, Trash2, ShieldCheck, AlertTriangle, ReceiptText, Equal, ListChecks, Settings, Smartphone, Undo2, Tags, Lock, LockOpen, Snowflake, Star, Link2, Unlink2, Layers } from 'lucide-react';
-import { Project, SiengeTabelaVendaVersao, SiengeTabelaVendaConfig, SiengeTabelaVendaUnidade, SiengeTabelaVendaRevisao, SiengeVendaSituacao, SiengeTabelaVendaColuna, SiengeCalculoRegra, SiengeCalculoOperacao, SiengeColunaTipo, SiengeVenda, SiengeValidacao, SiengeValidacaoTermo } from '../types';
+import { LpCorretorConfig, Project, SiengeTabelaVendaVersao, SiengeTabelaVendaConfig, SiengeTabelaVendaUnidade, SiengeTabelaVendaRevisao, SiengeVendaSituacao, SiengeTabelaVendaColuna, SiengeCalculoRegra, SiengeCalculoOperacao, SiengeColunaTipo, SiengeVenda, SiengeValidacao, SiengeValidacaoTermo } from '../types';
 
 import SiengeVendasTable from './SiengeVendasTable';
 import LpCorretorConfigPanel from './LpCorretorConfigPanel';
@@ -1627,6 +1629,25 @@ export default function SiengeVendasModal({
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);
 
+  // Configurações da Tabela Corretor: dizem se o empreendimento aberto é uma
+  // tabela agrupada (ex.: Uchôa), que não tem unidades próprias e mostra as
+  // dos empreendimentos que reúne. O painel avisa quando salva.
+  const [lpConfigs, setLpConfigs] = useState<LpCorretorConfig[]>([]);
+  useEffect(() => {
+    let ativo = true;
+    fetchLpCorretorConfigs().then(l => { if (ativo) setLpConfigs(l); }).catch(() => { /* sem LP: tela normal */ });
+    return () => { ativo = false; };
+  }, []);
+  const lpAgrupada = lpConfigs.find(c => c.projectId === selectedProjectId && c.agrupada) || null;
+  const membrosAgrupada = useMemo(
+    () => (lpAgrupada?.agrupaProjetos || [])
+      .filter(id => id !== selectedProjectId)
+      .map(id => projects.find(p => p.id === id))
+      .filter((p): p is Project => !!p)
+      .map(p => ({ id: p.id, name: p.name })),
+    [lpAgrupada, selectedProjectId, projects]
+  );
+
   // Versões do empreendimento. Enquanto a barra de abas (Fase 3) não existe, a
   // tela inteira opera sobre a principal — que é exatamente o conteúdo que a
   // tabela tinha antes de existirem versões.
@@ -1731,6 +1752,13 @@ export default function SiengeVendasModal({
     if (!showValidar || !somentePendentes) return buscadas;
     return buscadas.filter(u => unidadeValidacaoPendente(u, projectValidacoes, projectRegras));
   }, [projectUnidades, situacaoFilter, searchText, showValidar, somentePendentes, projectValidacoes, projectRegras]);
+
+  // Mesma busca e filtro de situação, aplicados às unidades da tabela agrupada.
+  const filtrarAgrupada = useCallback(
+    (lista: SiengeTabelaVendaUnidade[]) =>
+      searchUnidades(situacaoFilter === 'todas' ? lista : lista.filter(u => u.situacao === situacaoFilter), searchText),
+    [situacaoFilter, searchText]
+  );
 
   // O reajuste afeta a tabela inteira — inclusive vendidas e em permuta, para
   // o cliente ver quanto a unidade valorizou desde a compra. O que fica
@@ -2131,6 +2159,9 @@ export default function SiengeVendasModal({
 
               {/* Ações de rotina — alinhadas à direita, com a primária em destaque */}
               <div className="flex items-center gap-2 ml-auto">
+                {/* Tabela agrupada é só consulta: edição e situação ficam na
+                    tabela de cada empreendimento. */}
+                {!lpAgrupada && (
                 <button
                   type="button"
                   onClick={() => setEdicaoLivre(v => !v)}
@@ -2152,6 +2183,7 @@ export default function SiengeVendasModal({
                     <span className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${edicaoLivre ? 'left-[16px]' : 'left-0.5'}`} />
                   </span>
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={() => togglePainel('lpCorretor')}
@@ -2162,6 +2194,7 @@ export default function SiengeVendasModal({
                 >
                   <Smartphone size={13} /> Tabela Corretor
                 </button>
+                {!lpAgrupada && (
                 <button
                   type="button"
                   onClick={() => togglePainel('situacao')}
@@ -2174,6 +2207,7 @@ export default function SiengeVendasModal({
                 >
                   <Tags size={13} /> Alterar Situação
                 </button>
+                )}
               </div>
             </>
           )}
@@ -2189,7 +2223,7 @@ export default function SiengeVendasModal({
             sugerem uma escolha que não existe. A exceção é enquanto se digita o
             nome da segunda versão, quando a barra reaparece para hospedar o
             campo. */}
-        {selectedProjectId && (projectVersoes.length > 1 || novaVersaoAberta) && (
+        {selectedProjectId && !lpAgrupada && (projectVersoes.length > 1 || novaVersaoAberta) && (
           <div className="flex items-center gap-1 flex-wrap animate-scale-in">
             {projectVersoes.length > 1 && projectVersoes.map(v => {
               const ativa = v.id === versaoAtivaId;
@@ -2290,7 +2324,7 @@ export default function SiengeVendasModal({
         {/* Faixa 2 — ferramentas, agrupadas por assunto dentro de um único
             contêiner: Dados · Estrutura da tabela · Histórico. Botões fantasma
             (sem borda própria) para não competirem com a faixa de cima. */}
-        {selectedProjectId && (
+        {selectedProjectId && !lpAgrupada && (
           <div className="flex items-center gap-1 flex-wrap p-1 bg-zinc-900/40 border border-zinc-800/70 rounded-xl">
             <input
               ref={fileInputRef}
@@ -2665,6 +2699,13 @@ export default function SiengeVendasModal({
                 colunas={colunas.filter(c => c.projectId === selectedProjectId)}
                 regras={regras.filter(r => r.projectId === selectedProjectId)}
                 unidades={unidades.filter(u => u.projectId === selectedProjectId)}
+                // Página agrupada: os demais empreendimentos e o que cada um
+                // tem publicado.
+                projetos={projects.map(p => ({ id: p.id, name: p.name }))}
+                versoesTodas={versoes}
+                unidadesTodas={unidades}
+                colunasTodas={colunas}
+                onSalvo={salva => setLpConfigs(lista => [...lista.filter(c => c.projectId !== salva.projectId), salva])}
                 onClose={() => setPainel(null)}
               />
             )}
@@ -2986,6 +3027,22 @@ export default function SiengeVendasModal({
               </div>
             )}
 
+            {lpAgrupada ? (
+              <TabelaAgrupadaOrbit
+                membros={membrosAgrupada}
+                versoes={versoes}
+                unidades={unidades}
+                colunas={colunas}
+                filtrar={filtrarAgrupada}
+                onAbrirEmpreendimento={id => {
+                  setSelectedProjectId(id);
+                  setSituacaoFilter('todas');
+                  setSearchText('');
+                  resetReajuste();
+                  setPainel(null);
+                }}
+              />
+            ) : (
             <SiengeVendasTable
               projectId={selectedProjectId}
               versaoId={versaoAtivaId}
@@ -3003,6 +3060,7 @@ export default function SiengeVendasModal({
               onSaveColuna={onSaveColuna}
               onSaveRegra={onSaveRegra}
             />
+            )}
           </>
         )}
       </div>

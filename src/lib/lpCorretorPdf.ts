@@ -98,9 +98,11 @@ export interface BaixarTabelaPdfArgs {
   entradasLinha: LpColunaEntry[];
   /** Nome exibido do empreendimento (título da LP ou nome do projeto). */
   nome: string;
+  /** Cabeçalho da coluna do imóvel: "Empreendimento" na página agrupada. */
+  rotuloImovel?: string;
 }
 
-export async function baixarTabelaPdf({ data, unidades, entradasLinha, nome }: BaixarTabelaPdfArgs): Promise<void> {
+export async function baixarTabelaPdf({ data, unidades, entradasLinha, nome, rotuloImovel = 'Imóvel' }: BaixarTabelaPdfArgs): Promise<void> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
@@ -203,7 +205,7 @@ export async function baixarTabelaPdf({ data, unidades, entradasLinha, nome }: B
 
   // ── Tabela ──────────────────────────────────────────────────────────────
   const head = [[
-    ...(temImovel ? ['Imóvel'] : []),
+    ...(temImovel ? [rotuloImovel] : []),
     'Un.',
     'Valor',
     ...entradasLinha.map(e => e.label),

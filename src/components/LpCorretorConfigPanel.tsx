@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, Link2, ListChecks, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Upload, UploadCloud, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, Layers, Link2, ListChecks, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Upload, UploadCloud, X } from 'lucide-react';
 import { LpCorretorConfig, LpCorretorFichaItem, LpCorretorImagem, LpCorretorImovel, LpCorretorPlanta, SiengeCalculoRegra, SiengeTabelaVendaColuna, SiengeTabelaVendaUnidade, SiengeTabelaVendaVersao } from '../types';
 import { LpCorretorSlugConflictError, fetchLpCorretorConfigs, publicarTabelaLpCorretorVersao, regenerarTokenValidacaoLp, saveLpCorretorConfig } from '../lib/api';
 import { REGRA_PREFIX, lpCorretorUrl, lpValidacaoUrl, slugifyLpSlug } from '../lib/lpCorretor';
+import { colunasUnificadas } from '../lib/tabelaAgrupada';
 import { mergeColunasRegras } from '../lib/siengeVendasTabela';
 import { usePermissoes } from '../lib/permissoes';
 import { UPLOAD_LIMITS, sanitizeFileName, uploadToStorage } from '../lib/storage';
@@ -25,6 +26,18 @@ interface LpCorretorConfigPanelProps {
   regras: SiengeCalculoRegra[];
   /** Unidades do empreendimento — usadas para detectar alterações não publicadas. */
   unidades: SiengeTabelaVendaUnidade[];
+  /**
+   * Página agrupada: os outros empreendimentos que ela pode reunir, com as
+   * versões e unidades deles — para mostrar o que cada um tem publicado e
+   * publicar dali mesmo.
+   */
+  projetos: { id: string; name: string }[];
+  versoesTodas: SiengeTabelaVendaVersao[];
+  unidadesTodas: SiengeTabelaVendaUnidade[];
+  /** Colunas de todos os empreendimentos — a agrupada junta as de mesmo nome. */
+  colunasTodas: SiengeTabelaVendaColuna[];
+  /** Avisa a tela de trás que a configuração mudou (ex.: virou agrupada). */
+  onSalvo?: (config: LpCorretorConfig) => void;
   onClose: () => void;
 }
 
@@ -65,6 +78,8 @@ function emptyConfig(projectId: string, projectName: string): LpCorretorConfig {
     // O token real nasce no banco (default da coluna) e chega no primeiro
     // carregamento depois de salvar; até lá não há link para copiar.
     validacaoToken: '',
+    agrupada: false,
+    agrupaProjetos: [],
     tabelaPublicadaEm: null,
     createdAt: now,
     updatedAt: now,
@@ -108,8 +123,10 @@ function Secao({ titulo, descricao, children }: { titulo: string; descricao?: st
   );
 }
 
-export default function LpCorretorConfigPanel({ projectId, projectName, terceiros, versoes, onSaveVersao, colunas, regras, unidades, onClose }: LpCorretorConfigPanelProps) {
+export default function LpCorretorConfigPanel({ projectId, projectName, terceiros, versoes, onSaveVersao, colunas, regras, unidades, projetos, versoesTodas, unidadesTodas, colunasTodas, onSalvo, onClose }: LpCorretorConfigPanelProps) {
   const [config, setConfig] = useState<LpCorretorConfig | null>(null);
+  /** LPs dos outros empreendimentos — a agrupada mostra se cada um já tem a sua. */
+  const [outrasLps, setOutrasLps] = useState<LpCorretorConfig[]>([]);
   const [salvo, setSalvo] = useState<LpCorretorConfig | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -139,6 +156,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       .then(list => {
         if (!ativo) return;
         const existente = list.find(c => c.projectId === projectId) || emptyConfig(projectId, projectName);
+        setOutrasLps(list.filter(c => c.projectId !== projectId));
         setConfig(existente);
         setSalvo(existente);
         setCarregando(false);
@@ -384,6 +402,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       await saveLpCorretorConfig(normalizado);
       setConfig(normalizado);
       setSalvo(normalizado);
+      onSalvo?.(normalizado);
     } catch (e: any) {
       setErro(e instanceof LpCorretorSlugConflictError ? e.message : (e.message || 'Erro ao salvar.'));
     } finally {
@@ -432,6 +451,44 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
   }
 
   const url = lpCorretorUrl(slugifyLpSlug(config.slug));
+
+  // ── Página agrupada ──
+  // Candidatos: todo empreendimento menos ela mesma e outras agrupadas (que não
+  // têm unidades próprias para emprestar).
+  const agrupada = config.agrupada;
+  const candidatos = projetos
+    .filter(p => p.id !== projectId && !outrasLps.some(l => l.projectId === p.id && l.agrupada))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const membrosIds = config.agrupaProjetos.filter(id => candidatos.some(p => p.id === id));
+  const naoMembros = candidatos.filter(p => !membrosIds.includes(p.id));
+  const alternarMembro = (id: string) => patch({
+    agrupaProjetos: membrosIds.includes(id) ? membrosIds.filter(x => x !== id) : [...membrosIds, id],
+  });
+  const moverMembro = (id: string, passo: -1 | 1) => {
+    const i = membrosIds.indexOf(id);
+    const j = i + passo;
+    if (i < 0 || j < 0 || j >= membrosIds.length) return;
+    const lista = [...membrosIds];
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+    patch({ agrupaProjetos: lista });
+  };
+  // A agrupada serve a versão PRINCIPAL de cada empreendimento, publicada.
+  const situacaoMembro = (id: string) => {
+    const versao = versoesTodas.find(v => v.projectId === id && v.principal) || null;
+    if (!versao) return { versao, total: 0, nunca: true, pendentes: 0 };
+    const total = unidadesTodas.filter(u => u.versaoId === versao.id).length;
+    if (!versao.tabelaPublicadaEm) return { versao, total, nunca: true, pendentes: 0 };
+    const em = new Date(versao.tabelaPublicadaEm).getTime();
+    const pendentes = unidadesTodas.filter(u => u.versaoId === versao.id && new Date(u.updatedAt).getTime() > em).length;
+    return { versao, total, nunca: false, pendentes };
+  };
+  // Colunas extras da agrupada: as da versão principal de cada empreendimento,
+  // juntadas por nome. Cada uma escolhe Oculta, Linha ou Detalhe aqui.
+  const unificadas = colunasUnificadas(membrosIds.map(id => {
+    const principal = versoesTodas.find(v => v.projectId === id && v.principal);
+    return { projectId: id, colunas: principal ? colunasTodas.filter(c => c.versaoId === principal.id) : [] };
+  }));
+  const nomeProjeto = (id: string) => candidatos.find(p => p.id === id)?.name || id;
 
   // Lê de `salvo`, não de `config`: quem decide se o link responde é o banco, e
   // o toggle só chega lá no Salvar. Usar o estado local aqui faria o painel
@@ -583,10 +640,165 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
         )}
       </div>
 
+      {/* Tipo de página. A agrupada não tem tabela própria: junta as dos
+          empreendimentos escolhidos, cada um com a configuração da LP dele. */}
+      <div className="flex items-center justify-between gap-3 p-3 bg-zinc-900/50 border border-zinc-800 rounded-lg">
+        <div className="flex items-start gap-2 min-w-0">
+          <Layers size={14} className={agrupada ? 'text-blue-400 shrink-0 mt-0.5' : 'text-zinc-600 shrink-0 mt-0.5'} />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-zinc-200">Tabela agrupada</p>
+            <p className="text-[11px] text-zinc-500 leading-relaxed">
+              {agrupada
+                ? 'Esta página junta numa tabela só as unidades dos empreendimentos escolhidos abaixo, com as colunas Empreendimento, Unidade, Valor, Área e Disponibilidade.'
+                : 'Ligue para esta página reunir, numa tabela só, as unidades de outros empreendimentos em vez de ter tabela própria.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => patch({ agrupada: !agrupada })}
+          aria-pressed={agrupada}
+          aria-label={agrupada ? 'Desligar tabela agrupada' : 'Ligar tabela agrupada'}
+          className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${agrupada ? 'bg-blue-500' : 'bg-zinc-700'}`}
+        >
+          <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${agrupada ? 'left-[22px]' : 'left-0.5'}`} />
+        </button>
+      </div>
+
+      {agrupada && (
+        <Secao
+          titulo="Empreendimentos na tabela"
+          descricao="A página usa a versão principal de cada um, na última publicação dela. Colunas visíveis, RI, plantas, fotos, informações, book e link de reserva vêm da Tabela Corretor de cada empreendimento e aparecem ao abrir a linha da unidade. A Área é a coluna de área liberada na Tabela Corretor do empreendimento."
+        >
+          {membrosIds.length === 0 && (
+            <p className="text-[11px] text-amber-400">Nenhum empreendimento escolhido — a página fica sem unidades.</p>
+          )}
+          {membrosIds.length > 0 && (
+            <div className="flex flex-col gap-2">
+              {membrosIds.map((id, i) => {
+                const projeto = candidatos.find(p => p.id === id)!;
+                const s = situacaoMembro(id);
+                const semLp = !outrasLps.some(l => l.projectId === id);
+                const alerta = s.nunca || s.pendentes > 0;
+                return (
+                  <div
+                    key={id}
+                    className={`flex items-start justify-between gap-3 p-2.5 border rounded-lg ${alerta ? 'bg-amber-500/5 border-amber-500/30' : 'bg-zinc-900/50 border-zinc-800'}`}
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      {alerta
+                        ? <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                        : <ShieldCheck size={14} className="text-emerald-400 shrink-0 mt-0.5" />}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-200">{projeto.name}</p>
+                        <p className="text-[11px] text-zinc-500 leading-relaxed">
+                          {!s.versao
+                            ? 'Sem tabela de vendas — não entra na página.'
+                            : s.nunca
+                              ? `${s.total} ${s.total === 1 ? 'unidade' : 'unidades'} · versão "${s.versao.nome}" nunca publicada — não aparece na página até publicar.`
+                              : s.pendentes > 0
+                                ? `${s.pendentes} ${s.pendentes === 1 ? 'unidade alterada' : 'unidades alteradas'} desde a publicação de ${new Date(s.versao.tabelaPublicadaEm!).toLocaleString('pt-BR')}. O corretor ainda vê a anterior.`
+                                : `${s.total} ${s.total === 1 ? 'unidade' : 'unidades'} · publicada em ${new Date(s.versao.tabelaPublicadaEm!).toLocaleString('pt-BR')}.`}
+                        </p>
+                        {semLp && (
+                          <p className="text-[11px] text-zinc-600 leading-relaxed">
+                            Sem Tabela Corretor configurada: entra só com unidade, valor e situação. Configure a dele para liberar área, colunas, fotos e plantas.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {s.versao && (s.nunca || s.pendentes > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => publicar(s.versao!)}
+                          disabled={!!publicando}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-60 transition-colors"
+                        >
+                          {publicando === s.versao.id ? <Loader2 size={11} className="animate-spin" /> : <UploadCloud size={11} />}
+                          {publicando === s.versao.id ? 'Publicando...' : 'Publicar'}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => moverMembro(id, -1)} disabled={i === 0} aria-label={`Subir ${projeto.name}`} className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 rounded-md disabled:opacity-30 transition-colors">
+                        <ChevronUp size={13} />
+                      </button>
+                      <button type="button" onClick={() => moverMembro(id, 1)} disabled={i === membrosIds.length - 1} aria-label={`Descer ${projeto.name}`} className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 rounded-md disabled:opacity-30 transition-colors">
+                        <ChevronDown size={13} />
+                      </button>
+                      <button type="button" onClick={() => alternarMembro(id)} aria-label={`Tirar ${projeto.name} da tabela`} className="p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors">
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {naoMembros.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {naoMembros.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => alternarMembro(p.id)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-zinc-100 bg-zinc-900/60 border border-zinc-800 hover:border-zinc-700 rounded-lg transition-colors"
+                >
+                  <Plus size={11} strokeWidth={3} /> {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </Secao>
+      )}
+
+      {agrupada && (
+        <Secao
+          titulo="Colunas da tabela"
+          descricao="Empreendimento, unidade, valor, área e disponibilidade sempre aparecem. Abaixo, as demais colunas dos empreendimentos escolhidos — colunas com o mesmo nome em empreendimentos diferentes são uma só, e quem não tem a coluna mostra “—”. Para criar ou renomear uma coluna, use Colunas na tabela do empreendimento. Linha: aparece na tabela; Detalhe: só ao abrir a unidade; Oculta: não sai do banco."
+        >
+          {unificadas.length === 0 ? (
+            <p className="text-[11px] text-zinc-600">Os empreendimentos escolhidos ainda não têm colunas além da área.</p>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {unificadas.map(c => {
+                const destino = destinoDe(c.id);
+                const donos = [...c.chaves.keys()].map(nomeProjeto);
+                return (
+                  <div key={c.id} className="flex items-center gap-2">
+                    <span className="flex-1 min-w-0 flex flex-col">
+                      <span className="text-[11px] text-zinc-300 truncate">{c.label}</span>
+                      <span className="text-[10px] text-zinc-600 truncate" title={donos.join(', ')}>
+                        {donos.length === membrosIds.length ? 'Todos os empreendimentos' : donos.join(', ')}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {DESTINOS.map(d => (
+                        <button
+                          key={d.valor}
+                          type="button"
+                          onClick={() => setDestinoColuna(c.id, d.valor)}
+                          aria-pressed={destino === d.valor}
+                          className={`px-2 py-1 text-[10px] font-bold rounded-md border transition-colors ${
+                            destino === d.valor ? d.ativo : 'text-zinc-600 bg-zinc-900/60 border-zinc-800 hover:text-zinc-400'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Secao>
+      )}
+
       {/* Versões servidas à LP. A página é uma só — banner, plantas e ficha são
           as mesmas; o que o botão de versão troca lá são as unidades, as colunas
           e os valores. Cada versão tem a própria publicação: reajustar não sobe
           sozinho, o corretor vê a última aprovada até alguém publicar. */}
+      {!agrupada && (
       <Secao
         titulo="Versões na página"
         descricao="Marque quais versões o corretor pode escolher. Com mais de uma marcada, a página exibe os botões de versão nos filtros da tabela. Versão sem publicação não aparece na página."
@@ -690,6 +902,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
           </div>
         )}
       </Secao>
+      )}
 
       <Secao titulo="Banner principal" descricao="Imagem de topo da página. Sem banner, a capa do empreendimento é usada.">
         <div className="flex items-center gap-3">
@@ -772,7 +985,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
         />
       </Secao>
 
-      {terceiros && (
+      {terceiros && !agrupada && (
         <Secao
           titulo="Imóveis"
           descricao="Um cadastro por imóvel da tabela. Aqui não existe material “do empreendimento”: fotos, descrição, informações, book e álbum pertencem ao imóvel e aparecem quando o corretor abre uma unidade dele — repetidos para todas as unidades do mesmo imóvel. O vínculo é pelo nome, por isso o imóvel se escolhe na lista da tabela de vendas em vez de se digitar."
@@ -996,7 +1209,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       {/* Material do empreendimento inteiro. Num empreendimento de terceiros
           nada disso existe — cada linha da tabela é de um imóvel diferente, e
           o material dela está no cadastro acima. */}
-      {!terceiros && (
+      {!terceiros && !agrupada && (
       <>
       <Secao titulo="Imagens do Produto" descricao="Galeria do menu de informações.">
         <input ref={imagensInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleUpload('imagens', e.target.files); e.target.value = ''; }} />
@@ -1203,6 +1416,10 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       </>
       )}
 
+      {/* Colunas, RI, tipologia e reserva são da tabela de cada empreendimento;
+          a agrupada usa as de cada membro e não tem as próprias. */}
+      {!agrupada && (
+      <>
       <Secao
         titulo="Colunas da tabela"
         descricao="Colunas de todas as versões do empreendimento — marcar aqui a coluna de uma versão ainda não liberada não a põe na página, mas já a mostra na validação. Unidade, valor e situação sempre aparecem na linha. Para cada coluna restante escolha: Oculta (não sai do banco), Linha (aparece na linha compacta) ou Detalhe (aparece só ao expandir a unidade, ao lado da planta) — o card da unidade sempre mostra tudo que não estiver oculto."
@@ -1318,6 +1535,8 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
           className={INPUT_CLASS}
         />
       </Secao>
+      </>
+      )}
 
       <Secao titulo="Observações" descricao="Texto exibido logo abaixo da tabela.">
         <textarea

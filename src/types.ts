@@ -788,6 +788,11 @@ export interface LpCorretorConfig {
   // liberá-lo — por isso mostra preço não publicado e o endereço é secreto.
   validacaoHabilitada: boolean;
   validacaoToken: string;
+  // Página agrupada: não tem unidades próprias e reúne, numa tabela só, as dos
+  // empreendimentos em agrupaProjetos (ids de projects, na ordem escolhida).
+  // Cada um entra com a configuração da própria LP. Ver migration 20261201213610.
+  agrupada: boolean;
+  agrupaProjetos: string[];
   // Slot de publicação por projeto, de quando o empreendimento tinha uma tabela
   // só. Cada versão tem o seu desde 20260805030000 e é ele que a LP usa; este
   // permanece apenas para não quebrar leituras antigas do painel.
@@ -841,8 +846,15 @@ export interface LpCorretorPublicData {
   validacao: boolean;
   /** Versões liberadas na LP. Uma só = a página não mostra os botões. */
   versoes: LpCorretorPublicVersao[];
-  /** Qual delas esta resposta traz — colunas, regras e unidades são dela. */
-  versaoId: string;
+  /** Qual delas esta resposta traz — colunas, regras e unidades são dela. Null na agrupada. */
+  versaoId: string | null;
+  /**
+   * Página agrupada: `unidades`, `colunas` e `regras` vêm vazios e cada
+   * empreendimento reunido chega inteiro em `membros`, com a configuração da
+   * própria LP e a versão principal dele.
+   */
+  agrupada?: boolean;
+  membros?: LpCorretorPublicData[];
   config: {
     projectId: string;
     slug: string;

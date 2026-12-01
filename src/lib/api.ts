@@ -1567,6 +1567,8 @@ function mapLpCorretorConfig(r: any): LpCorretorConfig {
     riRegistrado: r.ri_registrado ?? true,
     validacaoHabilitada: r.validacao_habilitada ?? false,
     validacaoToken: r.validacao_token ?? '',
+    agrupada: r.agrupada ?? false,
+    agrupaProjetos: Array.isArray(r.agrupa_projetos) ? r.agrupa_projetos : [],
     tabelaPublicadaEm: r.tabela_publicada_em ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -1578,7 +1580,7 @@ export async function fetchLpCorretorConfigs(): Promise<LpCorretorConfig[]> {
   // e não tem uso no painel — só a data da publicação importa aqui.
   const { data, error } = await supabase
     .from('sienge_lp_corretor')
-    .select('project_id,slug,publicada,titulo,subtitulo,descricao,logo_empreendimento_url,banner_url,imagens,plantas,ficha_tecnica,book_url,observacoes,cvcrm_url_template,imoveis,colunas_visiveis,colunas_linha,coluna_tipologia,ri_registrado,validacao_habilitada,validacao_token,tabela_publicada_em,created_at,updated_at');
+    .select('project_id,slug,publicada,titulo,subtitulo,descricao,logo_empreendimento_url,banner_url,imagens,plantas,ficha_tecnica,book_url,observacoes,cvcrm_url_template,imoveis,colunas_visiveis,colunas_linha,coluna_tipologia,ri_registrado,validacao_habilitada,validacao_token,agrupada,agrupa_projetos,tabela_publicada_em,created_at,updated_at');
   if (error) throw error;
   return (data || []).map(mapLpCorretorConfig);
 }
@@ -1612,6 +1614,8 @@ export async function saveLpCorretorConfig(config: LpCorretorConfig) {
     coluna_tipologia: config.colunaTipologia,
     ri_registrado: config.riRegistrado,
     validacao_habilitada: config.validacaoHabilitada,
+    agrupada: config.agrupada,
+    agrupa_projetos: config.agrupaProjetos,
     // `validacao_token` fica fora de propósito: ele só muda por
     // regenerarTokenValidacaoLp. Se viesse no upsert, salvar o painel com uma
     // config carregada há dez minutos ressuscitaria um token já rotacionado.

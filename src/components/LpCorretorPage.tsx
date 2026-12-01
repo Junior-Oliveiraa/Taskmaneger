@@ -4,6 +4,7 @@ import { LpCorretorImagem, LpCorretorFichaItem, LpCorretorImovel, LpCorretorPlan
 import { fetchLpCorretorPublic, fetchLpCorretorValidacao } from '../lib/api';
 import { LP_SITUACAO_LABELS, LP_TEMA_STORAGE_KEY, LpTema, aplicarTemaLp, buildReservaUrl, colunaMetragem, faixaDe, formatLpValor, formatMoeda, imovelDaUnidade, mergeLpColunas, plantasDaUnidade, sortUnidades, temaLpSalvo, valorNumerico } from '../lib/lpCorretor';
 import { baixarTabelaPdf } from '../lib/lpCorretorPdf';
+import { MembroLp, montarTabelaAgrupada } from '../lib/lpCorretorAgrupada';
 import { LP_EMPRESA, canaisDeContato } from '../lib/lpCorretorEmpresa';
 
 // Página pública, sem sessão: renderizada fora do AuthProvider (ver main.tsx),
@@ -437,7 +438,7 @@ function FaixaSlider({ min, max, step = 'any', valor, onChange, formatar }: {
  * cabem os dados que a linha compacta não mostra — no celular a tabela rola na
  * horizontal e boa parte das colunas fica fora da tela.
  */
-function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan, reservaUrl, larguraVisivel }: {
+function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, rotuloImovel = 'Imóvel', colspan, reservaUrl, larguraVisivel }: {
   unidade: LpCorretorPublicUnidade;
   /** Todas as colunas visíveis (linha + detalhe) — o card mostra todas elas. */
   entradas: ReturnType<typeof mergeLpColunas>;
@@ -450,6 +451,11 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
    * terceiros — e também quando é, mas aquele imóvel ainda não foi cadastrado.
    */
   imovel: LpCorretorImovel | null;
+  /**
+   * Como o card chama o dono da linha: "Imóvel" em terceiros, "Empreendimento"
+   * na página agrupada, onde o resumo é o do empreendimento que a linha integra.
+   */
+  rotuloImovel?: string;
   colspan: number;
   reservaUrl: string | null;
   /** Largura visível do container que rola — define a largura do card. */
@@ -457,6 +463,56 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
 }) {
   const [indice, setIndice] = useState(0);
   const planta = plantas[indice];
+  const rotuloMinusculo = rotuloImovel.toLowerCase();
+
+  /* Plantas. A coluna inteira para em 500px — não só a imagem — para a
+      legenda e os indicadores acompanharem a largura da planta em vez
+      de atravessarem o card. */
+  const blocoPlantas = (
+    <div className="flex flex-col gap-2 min-w-0 max-w-[500px]">
+      <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Plantas</p>
+      {planta ? (
+        <>
+          {/* Esticar a planta para a largura toda do card no desktop só
+              engrossaria o traço sem revelar mais nada; abaixo do teto ela
+              acompanha a coluna, mantendo a proporção. O limite de altura
+              segura a planta em pé (retrato), que de outro modo empurraria
+              as informações da unidade para fora da tela — object-contain
+              a encolhe dentro da caixa em vez de cortá-la, e as sobras
+              laterais somem contra o fundo branco. Ele é branco porque a
+              planta vem com traço escuro sobre transparente e sumiria no
+              tema escuro da página. */}
+          <img
+            src={planta.url}
+            alt={planta.legenda || `Planta da unidade ${unidade.unidade}`}
+            loading="lazy"
+            className="w-full h-auto max-h-[400px] object-contain rounded-md border border-zinc-800 bg-white p-[15px]"
+          />
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <span className="text-xs text-zinc-400 truncate">{planta.legenda || `Planta ${indice + 1}`}</span>
+            {plantas.length > 1 && (
+              // Aqui o ponto continua servindo: uma unidade tem duas ou
+              // três plantas, não trinta. flex-wrap é só a rede de
+              // segurança para um empreendimento fora da curva.
+              <div className="flex flex-wrap items-center justify-end gap-1 min-w-0 max-w-[50%]">
+                {plantas.map((p, i) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setIndice(i)}
+                    aria-label={p.legenda || `Planta ${i + 1}`}
+                    className={`w-6 h-1.5 rounded-[2px] transition-colors ${i === indice ? 'bg-blue-500' : 'bg-zinc-700 hover:bg-zinc-600'}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-zinc-600">Nenhuma planta publicada para esta unidade.</p>
+      )}
+    </div>
+  );
   // O endereço é só mais um item da ficha técnica, mas quem abre a linha quer
   // saber onde fica o imóvel antes de qualquer outro detalhe — sobe para o
   // resumo em vez de esperar lá embaixo, entre os itens da ficha.
@@ -478,60 +534,18 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
             /* Terceiros: as fotos são do imóvel, não da tabela — é o mesmo
                carrossel que num empreendimento próprio abre no topo da página,
                só que aqui ele pertence à linha que foi aberta. */
-            <div className="flex flex-col gap-2 min-w-0">
-              <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Fotos do imóvel</p>
-              {imovel && imovel.imagens.length > 0
-                ? <SliderImagens imagens={imovel.imagens} />
-                : <p className="text-xs text-zinc-600">Nenhuma foto publicada para este imóvel.</p>}
+            <div className="flex flex-col gap-5 min-w-0">
+              <div className="flex flex-col gap-2 min-w-0">
+                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Fotos do {rotuloMinusculo}</p>
+                {imovel && imovel.imagens.length > 0
+                  ? <SliderImagens imagens={imovel.imagens} />
+                  : <p className="text-xs text-zinc-600">Nenhuma foto publicada para este {rotuloMinusculo}.</p>}
+              </div>
+              {/* Na agrupada o empreendimento traz as plantas da LP dele; em
+                  terceiros não há plantas cadastradas e o bloco nem aparece. */}
+              {plantas.length > 0 && blocoPlantas}
             </div>
-          ) : (
-          /* Plantas. A coluna inteira para em 500px — não só a imagem — para a
-              legenda e os indicadores acompanharem a largura da planta em vez
-              de atravessarem o card. */
-          <div className="flex flex-col gap-2 min-w-0 max-w-[500px]">
-            <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Plantas</p>
-            {planta ? (
-              <>
-                {/* Esticar a planta para a largura toda do card no desktop só
-                    engrossaria o traço sem revelar mais nada; abaixo do teto ela
-                    acompanha a coluna, mantendo a proporção. O limite de altura
-                    segura a planta em pé (retrato), que de outro modo empurraria
-                    as informações da unidade para fora da tela — object-contain
-                    a encolhe dentro da caixa em vez de cortá-la, e as sobras
-                    laterais somem contra o fundo branco. Ele é branco porque a
-                    planta vem com traço escuro sobre transparente e sumiria no
-                    tema escuro da página. */}
-                <img
-                  src={planta.url}
-                  alt={planta.legenda || `Planta da unidade ${unidade.unidade}`}
-                  loading="lazy"
-                  className="w-full h-auto max-h-[400px] object-contain rounded-md border border-zinc-800 bg-white p-[15px]"
-                />
-                <div className="flex items-center justify-between gap-3 min-w-0">
-                  <span className="text-xs text-zinc-400 truncate">{planta.legenda || `Planta ${indice + 1}`}</span>
-                  {plantas.length > 1 && (
-                    // Aqui o ponto continua servindo: uma unidade tem duas ou
-                    // três plantas, não trinta. flex-wrap é só a rede de
-                    // segurança para um empreendimento fora da curva.
-                    <div className="flex flex-wrap items-center justify-end gap-1 min-w-0 max-w-[50%]">
-                      {plantas.map((p, i) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setIndice(i)}
-                          aria-label={p.legenda || `Planta ${i + 1}`}
-                          className={`w-6 h-1.5 rounded-[2px] transition-colors ${i === indice ? 'bg-blue-500' : 'bg-zinc-700 hover:bg-zinc-600'}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-zinc-600">Nenhuma planta publicada para esta unidade.</p>
-            )}
-          </div>
-          )}
+          ) : blocoPlantas}
 
           {/* Demais informações */}
           <div className="flex flex-col gap-3 min-w-0">
@@ -544,7 +558,7 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
                 // corretor precisa saber de que imóvel é a unidade que abriu,
                 // mesmo que o material dele não tenha sido publicado.
                 <div className="min-w-0 col-span-2">
-                  <dt className="text-[10px] font-semibold text-zinc-600 uppercase tracking-wider">Imóvel</dt>
+                  <dt className="text-[10px] font-semibold text-zinc-600 uppercase tracking-wider">{rotuloImovel}</dt>
                   <dd className="text-sm font-semibold text-zinc-100">{imovel?.nome || unidade.imovel?.trim() || '—'}</dd>
                 </div>
               )}
@@ -601,7 +615,7 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
                 dele. bookUrl vai null: ele já é uma linha do resumo acima. */}
             {imovel && fichaTecnicaSemEndereco.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Informações do imóvel</p>
+                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Informações do {rotuloMinusculo}</p>
                 <Informacoes itens={fichaTecnicaSemEndereco} bookUrl={null} />
               </div>
             )}
@@ -630,7 +644,7 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, colspan
  * celular rola na horizontal com a coluna da unidade fixa à esquerda — é a
  * única referência de qual linha se está lendo. No desktop cabe inteira.
  */
-function UnidadesTabela({ unidades, visiveisIds, entradas, chavesLinha, plantas, terceiros, imoveis, cvcrmTemplate }: {
+function UnidadesTabela({ unidades, visiveisIds, entradas, chavesLinha, plantas, terceiros, imoveis, cvcrmTemplate, membroDe }: {
   /** Todas as unidades da versão — o PDF sai completo, sem filtro. */
   unidades: LpCorretorPublicUnidade[];
   /** Quais passam pelos filtros da tela; as demais só existem no PDF. */
@@ -649,12 +663,18 @@ function UnidadesTabela({ unidades, visiveisIds, entradas, chavesLinha, plantas,
   /** Cadastro dos imóveis. Vazio em empreendimento próprio. */
   imoveis: LpCorretorImovel[];
   cvcrmTemplate: string | null;
+  /**
+   * Página agrupada: o empreendimento de cada unidade. O card expandido usa as
+   * colunas, plantas, reserva e o resumo da LP dele — não os da página.
+   */
+  membroDe?: Map<string, MembroLp>;
 }) {
   const [expandida, setExpandida] = useState<string | null>(null);
   const temReserva = !!cvcrmTemplate?.trim();
   const stickyBg = 'bg-[#08080a]';
   const entradasLinha = useMemo(() => entradas.filter(e => chavesLinha.has(e.id)), [entradas, chavesLinha]);
-  const temImovel = terceiros;
+  const temImovel = terceiros || !!membroDe;
+  const rotuloImovel = membroDe ? 'Empreendimento' : 'Imóvel';
   const colspan = 2 + (temImovel ? 1 : 0) + entradasLinha.length + (temReserva ? 1 : 0) + 1;
 
   // O card expandido precisa ter a largura da área visível, não a da tabela —
@@ -679,7 +699,7 @@ function UnidadesTabela({ unidades, visiveisIds, entradas, chavesLinha, plantas,
             {/* Em terceiros o imóvel é a âncora da linha, não o número: é ele
                 que fica fixo à esquerda quando a tabela rola, porque "503"
                 sozinho não diz de que imóvel se está falando. */}
-            {temImovel && <th className={`sticky left-0 z-10 ${stickyBg} lg:static text-left`}>Imóvel</th>}
+            {temImovel && <th className={`sticky left-0 z-10 ${stickyBg} lg:static text-left`}>{rotuloImovel}</th>}
             <th className={temImovel ? 'text-left' : `sticky left-0 z-10 ${stickyBg} lg:static text-left`}>Un.</th>
             <th className="text-right">Valor</th>
             {entradasLinha.map(e => <th key={e.id} className="text-right">{e.label}</th>)}
@@ -770,18 +790,36 @@ function UnidadesTabela({ unidades, visiveisIds, entradas, chavesLinha, plantas,
                     <ChevronDown size={13} className={`inline text-zinc-600 transition-transform ${aberta ? 'rotate-180' : ''}`} />
                   </td>
                 </tr>
-                {aberta && (
-                  <DetalheUnidade
-                    unidade={u}
-                    entradas={entradas}
-                    plantas={plantasDaUnidade(plantas, u.unidade)}
-                    terceiros={terceiros}
-                    imovel={imovelDaUnidade(imoveis, u.imovel)}
-                    colspan={colspan}
-                    reservaUrl={reservaUrl}
-                    larguraVisivel={larguraVisivel}
-                  />
-                )}
+                {aberta && (() => {
+                  const membro = membroDe?.get(u.id);
+                  if (membro) {
+                    return (
+                      <DetalheUnidade
+                        unidade={u}
+                        entradas={membro.entradas}
+                        plantas={plantasDaUnidade(membro.plantas, u.unidade)}
+                        terceiros
+                        imovel={membro.resumo}
+                        rotuloImovel={rotuloImovel}
+                        colspan={colspan}
+                        reservaUrl={disponivel ? buildReservaUrl(membro.cvcrmTemplate, u.unidade) : null}
+                        larguraVisivel={larguraVisivel}
+                      />
+                    );
+                  }
+                  return (
+                    <DetalheUnidade
+                      unidade={u}
+                      entradas={entradas}
+                      plantas={plantasDaUnidade(plantas, u.unidade)}
+                      terceiros={terceiros}
+                      imovel={imovelDaUnidade(imoveis, u.imovel)}
+                      colspan={colspan}
+                      reservaUrl={reservaUrl}
+                      larguraVisivel={larguraVisivel}
+                    />
+                  );
+                })()}
               </React.Fragment>
             );
           })}
@@ -850,29 +888,40 @@ export default function LpCorretorPage({ slug, validacaoToken }: LpCorretorPageP
     try { localStorage.setItem(LP_TEMA_STORAGE_KEY, tema); } catch { /* localStorage bloqueado: vale só nesta sessão */ }
   }, [tema]);
 
-  const entradas = useMemo(() => (data ? mergeLpColunas(data.colunas, data.regras) : []), [data]);
+  // Página agrupada: as unidades chegam por empreendimento e viram uma tabela
+  // só, com colunas fixas (Área e Disponibilidade) no lugar das configuradas.
+  const grupo = useMemo(() => (data?.agrupada ? montarTabelaAgrupada(data) : null), [data]);
+
+  const entradas = useMemo(
+    () => (grupo ? grupo.entradasLinha : data ? mergeLpColunas(data.colunas, data.regras) : []),
+    [data, grupo]
+  );
   // Partição configurada no painel: quais colunas vão na linha compacta. O
   // restante aparece só no card expandido — e no celular o card repete também
   // as da linha, que saem da tela quando a tabela rola.
   const chavesLinha = useMemo(
-    () => new Set(data?.config.colunasLinha || []),
-    [data]
+    () => new Set(grupo ? grupo.entradasLinha.map(e => e.id) : data?.config.colunasLinha || []),
+    [data, grupo]
   );
   // Terceiros: a tabela reúne imóveis diferentes, e a ordem agrupa por imóvel
-  // antes do número da unidade.
+  // antes do número da unidade. A agrupada já vem ordenada por empreendimento.
   const unidades = useMemo(
-    () => (data ? sortUnidades(data.unidades, data.projeto.terceiros) : []),
-    [data]
+    () => (grupo ? grupo.unidades : data ? sortUnidades(data.unidades, data.projeto.terceiros) : []),
+    [data, grupo]
   );
-  const colArea = useMemo(() => (data ? colunaMetragem(data.colunas) : null), [data]);
+  const colArea = useMemo(
+    () => (grupo ? grupo.colunaArea : data ? colunaMetragem(data.colunas) : null),
+    [data, grupo]
+  );
 
   // Tipologia: qual coluna carrega esse dado é decidido no painel, antes de
   // publicar — não existe campo fixo para isso, cada empreendimento guarda a
   // tipologia com um nome. Sem coluna apontada, nada disto é renderizado e a
-  // barra de filtros fica exatamente como era.
+  // barra de filtros fica exatamente como era. Na agrupada o mesmo filtro
+  // separa por empreendimento.
   const entradaTipologia = useMemo(
-    () => entradas.find(e => e.id === data?.config.colunaTipologia) || null,
-    [entradas, data]
+    () => (grupo ? grupo.entradaEmpreendimento : entradas.find(e => e.id === data?.config.colunaTipologia) || null),
+    [entradas, data, grupo]
   );
   const valorTipologia = (u: LpCorretorPublicUnidade) =>
     (entradaTipologia ? formatLpValor(entradaTipologia.tipo, entradaTipologia.read(u)) : '—');
@@ -886,10 +935,14 @@ export default function LpCorretorPage({ slug, validacaoToken }: LpCorretorPageP
       if (v === '—') continue;
       contagem.set(v, (contagem.get(v) || 0) + 1);
     }
+    // Empreendimentos na ordem escolhida no painel; tipologias em ordem natural.
+    const ordem = grupo ? grupo.membros.map(m => m.nome) : null;
     return [...contagem.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR', { numeric: true }))
+      .sort((a, b) => (ordem
+        ? ordem.indexOf(a[0]) - ordem.indexOf(b[0])
+        : a[0].localeCompare(b[0], 'pt-BR', { numeric: true })))
       .map(([valor, total]) => ({ valor, total }));
-  }, [entradaTipologia, unidades]);
+  }, [entradaTipologia, unidades, grupo]);
 
   // Trocar de condição pode trocar as colunas, e a tipologia escolhida pode não
   // existir na nova — sem isto a tabela ficaria vazia sem explicação.
@@ -937,7 +990,8 @@ export default function LpCorretorPage({ slug, validacaoToken }: LpCorretorPageP
   // Em terceiros não existe "o produto": a página é uma carteira de imóveis, e
   // galeria, ficha e book pertencem a cada um deles — saem do topo e passam a
   // abrir junto com a linha da unidade. Sobra a capa seguida da tabela.
-  const temInfo = !projeto.terceiros
+  // A agrupada também: o material de cada empreendimento abre com a linha.
+  const temInfo = !projeto.terceiros && !grupo
     && (config.imagens.length > 0 || config.fichaTecnica.length > 0 || !!config.bookUrl);
   const disponiveis = unidades.filter(u => u.situacao === 'disponivel').length;
   const nome = config.titulo || projeto.nome;
@@ -952,10 +1006,13 @@ export default function LpCorretorPage({ slug, validacaoToken }: LpCorretorPageP
     setErroPdf(false);
     try {
       await baixarTabelaPdf({
-        data,
+        // Na agrupada o PDF sai com a coluna Empreendimento, pelo mesmo
+        // caminho da coluna Imóvel de terceiros.
+        data: grupo ? { ...data, projeto: { ...data.projeto, terceiros: true } } : data,
         unidades,
         entradasLinha: entradas.filter(e => chavesLinha.has(e.id)),
         nome,
+        rotuloImovel: grupo ? 'Empreendimento' : undefined,
       });
     } catch {
       setErroPdf(true);
@@ -1251,6 +1308,7 @@ export default function LpCorretorPage({ slug, validacaoToken }: LpCorretorPageP
             terceiros={projeto.terceiros}
             imoveis={projeto.terceiros ? config.imoveis : []}
             cvcrmTemplate={config.cvcrmUrlTemplate}
+            membroDe={grupo?.membroDe}
           />
         </div>
 
