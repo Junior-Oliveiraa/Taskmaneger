@@ -6,7 +6,7 @@ export const REGULAMENTO_PROGRAMA = `Regulamento do Programa de Parceiros Uchôa
 
 1. Objetivo
 
-1.1. O Programa de Parceiros Uchôa ("Programa") é uma iniciativa da [razão social da Construtora Uchôa], inscrita no CNPJ [00.000.000/0000-00] ("Construtora"), para reconhecer e premiar os corretores de imóveis que realizam visitas, propostas e vendas dos empreendimentos da Construtora.
+1.1. O Programa de Parceiros Uchôa ("Programa") é uma iniciativa da [razão social], inscrita no CNPJ [CNPJ] ("Construtora"), para reconhecer e premiar os corretores de imóveis que realizam visitas, propostas e vendas dos empreendimentos da Construtora.
 
 1.2. A participação é gratuita e voluntária. Não há sorteio: os pontos e prêmios dependem exclusivamente do desempenho comercial de cada participante.
 
@@ -16,7 +16,7 @@ export const REGULAMENTO_PROGRAMA = `Regulamento do Programa de Parceiros Uchôa
 
 2.2. Para participar, o corretor deve fazer o primeiro acesso em /programadeparceiros, informar o CPF, criar a senha e aceitar este regulamento. Só pontua quem já tiver feito o primeiro acesso na data em que a etapa for alcançada; etapas anteriores ao primeiro acesso não pontuam, nem depois.
 
-2.3. Quem não estiver no CV, ou estiver com o cadastro incompleto (por exemplo, sem CPF), deve pedir a atualização ao comercial da Construtora pelo WhatsApp [+55 82 98109-6793].
+2.3. Quem não estiver no CV, ou estiver com o cadastro incompleto (por exemplo, sem CPF), deve pedir a atualização ao comercial da Construtora pelo WhatsApp +55 82 98109-6793.
 
 2.4. Gerentes e donos de imobiliárias acompanham os resultados da sua equipe. Eles também pontuam e resgatam prêmios quando forem o corretor responsável pelo atendimento.
 
@@ -59,7 +59,7 @@ b) saldo de troca: usado para resgatar prêmios na loja. Diminui com os resgates
 
 5. Períodos e prazo de resgate
 
-5.1. Os pontos de troca acumulam dentro de períodos definidos pela Construtora e divulgados na área do corretor. Cada período tem data de início, data de fim do acúmulo e data limite de resgate, [15] dias após o fim do acúmulo.
+5.1. Os pontos de troca acumulam dentro de períodos definidos pela Construtora e divulgados na área do corretor. Cada período tem data de início, data de fim do acúmulo e data limite de resgate, 15 dias após o fim do acúmulo.
 
 5.2. O resgate pode ser feito a qualquer momento durante o período, até a data limite.
 
@@ -119,11 +119,11 @@ d) qualquer conduta que vise ganhar pontos de forma indevida.
 
 11.2. O nome e a foto do participante só aparecem nos rankings e campanhas para os demais participantes com a sua autorização, que pode ser dada ou retirada a qualquer momento em "Meu perfil". Sem autorização, aparecem apenas as iniciais e um avatar genérico.
 
-11.3. Dúvidas e pedidos sobre dados pessoais: [e-mail do encarregado de dados / canal de privacidade].
+11.3. Dúvidas e pedidos sobre dados pessoais: WhatsApp do comercial da Construtora, +55 82 98109-6793.
 
 12. Tributos
 
-12.1. [A definir com o contador: quem arca com os tributos incidentes sobre os prêmios e se haverá retenção na fonte.]
+12.1. A Construtora arca com os tributos incidentes sobre os prêmios, inclusive o imposto de renda retido na fonte, quando devido. O prêmio é entregue ao participante sem desconto.
 
 13. Disposições gerais
 
@@ -131,15 +131,15 @@ d) qualquer conduta que vise ganhar pontos de forma indevida.
 
 13.2. A Construtora pode alterar este regulamento, os pontos por etapa, os períodos e a loja, divulgando as mudanças na área do corretor. As alterações não retiram pontos já creditados nem afetam resgates já pedidos.
 
-13.3. A Construtora pode encerrar o Programa a qualquer momento, avisando os participantes com pelo menos [30] dias de antecedência. Nesse caso, os participantes poderão resgatar o saldo de troca até a data de encerramento.
+13.3. A Construtora pode encerrar o Programa a qualquer momento, avisando os participantes com pelo menos 30 dias de antecedência. Nesse caso, os participantes poderão resgatar o saldo de troca até a data de encerramento.
 
 13.4. O Programa não cria vínculo empregatício, societário ou de exclusividade entre o participante e a Construtora, nem altera as comissões e condições de intermediação acordadas.
 
 13.5. Casos omissos serão decididos pela Construtora.
 
-13.6. Fica eleito o foro da comarca de [Maceió/AL] para dirimir questões relativas a este regulamento.
+13.6. Fica eleito o foro da comarca de Maceió/AL para dirimir questões relativas a este regulamento.
 
-[Cidade], [data de publicação].`;
+Maceió/AL, 1º de dezembro de 2026.`;
 
 export const REGULAMENTO_CAMPANHA = `Regulamento da campanha [nome da campanha]
 
