@@ -15,6 +15,7 @@ export type GamificacaoAba =
   | 'participantes'
   | 'visibilidade'
   | 'premios'
+  | 'resgates'
   | 'notificacoes'
   | 'lp'
   | 'auditoria';
@@ -27,6 +28,7 @@ export const ABAS_GAMIFICACAO: { id: GamificacaoAba; label: string; descricao: s
   { id: 'participantes',   label: 'Participantes',        descricao: 'Corretores, gerentes e donos de imobiliária vindos do CV: acesso, papel e bloqueios.' },
   { id: 'visibilidade',    label: 'Rankings e visibilidade', descricao: 'Rankings com datas próprias (podem cobrir vários períodos) e o que cada perfil vê em cada tipo de ranking.' },
   { id: 'premios',         label: 'Prêmios e resgates',   descricao: 'Catálogo de prêmios com foto e valor em reais (só a equipe vê), aprovações e entregas dos resgates.' },
+  { id: 'resgates',        label: 'Resgates na sede',     descricao: 'Quem responde pelos resgates (recebe o aviso e conversa com o corretor), endereço e horário da sede para a retirada e o prazo padrão para o prêmio ficar pronto.' },
   { id: 'notificacoes',    label: 'Notificações',         descricao: 'Criar avisos para os corretores e escolher quem recebe.' },
   { id: 'lp',              label: 'Administrar a LP',     descricao: 'Textos, imagens, slides, vantagens, produtos e dúvidas da página do Programa de Parceiros, com prévia e publicação. Não é a LP da Tabela de Vendas.' },
   { id: 'auditoria',       label: 'Auditoria',            descricao: 'Quem alterou o quê e quando, com o antes e o depois. Só master e administrador.' },
@@ -53,3 +55,20 @@ export async function fetchCorretoresCv(): Promise<CorretorCv[]> {
 
 
 export { reduzirImagem } from './imagem';
+
+// Abrir um resgate a partir da caixa de entrada ou do sino: guarda o id até a
+// aba Prêmios e resgates montar e consumir (mesmo esquema dos títulos do Sienge).
+let resgateParaAbrir: string | null = null;
+export const EVENTO_ABRIR_RESGATE = 'orbit:abrir-resgate';
+export function solicitarAberturaResgate(id: string) {
+  resgateParaAbrir = id;
+  window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_RESGATE));
+}
+export function consumirAberturaResgate(): string | null {
+  const id = resgateParaAbrir;
+  resgateParaAbrir = null;
+  return id;
+}
+export function haResgateParaAbrir(): boolean {
+  return resgateParaAbrir != null;
+}

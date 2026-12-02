@@ -44,6 +44,7 @@ export const TIPO_PARA_CHIP: Record<AppNotification['type'], FiltroTipo> = {
   deadline_change_rejected: 'atualizacoes',
   predecessor_done: 'atualizacoes',
   predecessor_late: 'prazos',
+  gam_resgate: 'atualizacoes',
 };
 
 export interface TarefaRef { title: string; projectId?: string }

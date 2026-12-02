@@ -65,6 +65,12 @@ export const NOTIFICATION_GROUPS: NotificationTypeGroup[] = [
       { type: 'alcada_pending', label: 'Título aguardando minha aprovação' },
     ],
   },
+  {
+    label: 'Programa de Parceiros',
+    types: [
+      { type: 'gam_resgate', label: 'Resgates de prêmios: novo pedido, mensagem do corretor e cancelamento' },
+    ],
+  },
 ];
 
 // A notification type is enabled unless the user has explicitly turned it off.

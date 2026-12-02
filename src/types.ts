@@ -150,7 +150,7 @@ export interface AppNotification {
   actorId: string;
   taskId?: string;
   siengeTitleId?: string;
-  type: 'task_assigned' | 'task_deleted' | 'status_changed' | 'assignee_replaced' | 'properties_changed' | 'feedback_received' | 'rejected' | 'review_requested' | 'approved' | 'reminder' | 'deadline' | 'deadline_changed' | 'deadline_change_requested' | 'deadline_change_rejected' | 'approval_pending' | 'chat_mention' | 'alcada_pending' | 'predecessor_done' | 'predecessor_late';
+  type: 'task_assigned' | 'task_deleted' | 'status_changed' | 'assignee_replaced' | 'properties_changed' | 'feedback_received' | 'rejected' | 'review_requested' | 'approved' | 'reminder' | 'deadline' | 'deadline_changed' | 'deadline_change_requested' | 'deadline_change_rejected' | 'approval_pending' | 'chat_mention' | 'alcada_pending' | 'predecessor_done' | 'predecessor_late' | 'gam_resgate';
   status: 'unread' | 'read' | 'viewed' | 'postponed' | 'important';
   createdAt: string;
   viewedAt?: string;

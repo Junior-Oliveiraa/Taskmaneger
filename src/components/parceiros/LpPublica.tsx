@@ -1,35 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BedDouble, ChevronDown, ChevronLeft, ChevronRight, MapPin, Maximize, MessageCircle } from 'lucide-react';
-import '@fontsource-variable/outfit';
-import '@fontsource-variable/inter';
 import { LP_EMPRESA } from '../../lib/lpCorretorEmpresa';
 import { linkWhatsapp, mesclarLp, slideNoAr, type LpDados } from '../../lib/gamLp';
+import {
+  APOIO, BTN, BTN_AZUL, BTN_CONTORNO, BTN_CONTORNO_CLARO, BTN_PRETO, DISPLAY, FOCO, H2, LINHA, LINK_SUBLINHADO,
+  PRETO, ROTULO, SECAO, TEXTO, WRAP,
+} from './estiloLp';
 
 // Página pública do Programa de Parceiros (etapa 5), na linha visual do site
 // institucional da Uchôa: preto #0A0A0A, cinza-claro #F5F5F5, azul #0056B3 de
 // destaque, cantos retos, títulos em Outfit e texto em Inter, rótulos curtos em
 // maiúsculas espaçadas e abertura com foto em tela cheia. Diferente do Orbit de
-// propósito: é a vitrine para quem não tem login.
+// propósito; o login e a área do corretor seguem a mesma linha.
 // O conteúdo vem do banco (gam_lp_publica); no Orbit, a mesma página serve de
 // prévia, por isso tudo responde ao tamanho do contêiner (@container, cqi) e
-// não ao da janela.
-
-const PRETO = 'bg-[#0A0A0A]';
-const TEXTO = 'text-[#0A0A0A]';
-const APOIO = 'text-[#4B5563]';
-const LINHA = 'border-[#E5E7EB]';
-const DISPLAY = "font-['Outfit_Variable',ui-sans-serif,sans-serif]";
-const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0056B3] focus-visible:ring-offset-2';
-const BTN = `inline-flex items-center justify-center gap-2.5 text-[12px] tracking-[0.2em] uppercase font-medium transition-colors duration-300 no-underline ${FOCO}`;
-const BTN_AZUL = `${BTN} h-14 px-8 bg-[#0056B3] text-white hover:bg-[#004494]`;
-const BTN_CONTORNO_CLARO = `${BTN} h-14 px-8 border border-white/50 text-white hover:bg-white hover:text-[#0A0A0A]`;
-const BTN_PRETO = `${BTN} h-12 px-6 bg-[#0A0A0A] text-white hover:bg-[#0A0A0A]/80`;
-const BTN_CONTORNO = `${BTN} h-12 px-6 border border-[#0A0A0A] text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white`;
-const LINK_SUBLINHADO = `inline-flex items-center gap-2 pb-1 border-b border-[#0A0A0A] text-[12px] tracking-[0.2em] uppercase font-semibold ${TEXTO} hover:text-[#0056B3] hover:border-[#0056B3] transition-colors ${FOCO}`;
-const ROTULO = 'block m-0 mb-1 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]';
-const H2 = `m-0 text-balance ${DISPLAY} font-normal text-[36px] @3xl:text-[48px] leading-[1.15] ${TEXTO}`;
-const WRAP = 'max-w-[1400px] mx-auto px-6 @3xl:px-12';
-const SECAO = 'py-14 @3xl:py-20 scroll-mt-4';
+// não ao da janela. Os tokens visuais ficam em estiloLp, compartilhados com o
+// login e a área do corretor.
 
 const ETAPA: Record<string, { nome: string; apoio: string }> = {
   visita: { nome: 'Visita cadastrada', apoio: 'pontos por visita registrada' },

@@ -48,7 +48,9 @@ const ehParceiros = (() => {
 // para a página não piscar no tema errado a cada carregamento.
 if (lpSlug || lpToken) aplicarTemaLp(temaLpSalvo());
 // A página de visitas é sempre escura (visual da marca, sem botão de tema).
-if (visitaToken || ehParceiros) aplicarTemaLp('escuro');
+if (visitaToken) aplicarTemaLp('escuro');
+// O Programa de Parceiros segue o visual claro da LP institucional (estiloLp).
+if (ehParceiros) aplicarTemaLp('claro');
 
 // A meta viewport NÃO é alterada aqui de propósito. Acrescentar
 // `viewport-fit=cover` por JavaScript depois do carregamento fazia o Samsung

@@ -140,3 +140,14 @@ Lembrete da especificação: concursos e sorteios de propaganda podem exigir aut
   - Contestação também fora de campanha (pelo extrato); até 3 abertas por corretor.
 - Orbit: aba **Campanhas e regras** (lista, editor, simulador, classificação, ganhadores e contestações).
 - LP: aba **Campanhas** (regulamento com aceite, como pontuar, progresso das metas, prêmios, posição, classificação, ganhadores e pedido de revisão) e pedido de revisão no Extrato.
+
+## Resgate na sede, responsável e conversa (02/12/2026)
+
+Migração `20261202120000_gamificacao_resgate_sede_chat.sql`.
+
+- **Retirada sempre na sede** da construtora (fotos e eventos com o corretor). Não há envio nem outros pontos de entrega. Endereço e horário ficam em Configurações › Resgates na sede.
+- **Responsável pelos resgates**: usuário do Orbit escolhido em Configurações › Resgates na sede. Recebe notificação (caixa de entrada; WhatsApp se tiver celular) a cada pedido, mensagem do corretor e cancelamento. Cada resgate guarda o seu responsável, que pode ser trocado no detalhe.
+- **Andamento**: pedido → aprovado (com previsão) → pronto para retirada (com data combinada opcional) → retirado. A retirada é confirmada no Orbit com o **código de 4 dígitos** que o corretor vê na área dele. Recusa (equipe) e cancelamento (corretor, só antes da aprovação) devolvem pontos e estoque.
+- **Conversa** dentro de cada resgate, entre o corretor e a equipe, com os eventos do andamento. O corretor recebe as respostas por WhatsApp.
+- **Variação** opcional do prêmio (ex.: Tamanho: P, M, G), escolhida no resgate.
+- **Avisos ao corretor por WhatsApp**: aprovação, prêmio pronto, retirada combinada, recusa, mensagens da equipe e pontos perto de expirar (15, 7 e 1 dia, rotina diária `gam-resgates-rotina` às 9h). Resgates antigos "entregues" são confirmados sozinhos depois de 7 dias.

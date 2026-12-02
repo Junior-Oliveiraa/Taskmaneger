@@ -9,6 +9,8 @@
 //  - text                -> texto (alçadas)
 //  - proposta_aprovacao  -> card PNG da proposta para o Diretor (entrou em análise)
 //  - proposta_contra     -> card PNG para o responsável (Diretor fez contra proposta)
+//  - gam_corretor        -> texto pronto para o corretor (Programa de Parceiros)
+//  - gam_equipe          -> texto pronto para a equipe (novo resgate)
 //                           Os cards são gerados pelo orbit-render na mesma VPS,
 //                           na hora do envio, com os dados atuais.
 //
@@ -92,6 +94,15 @@ function buildAlcadaText(message: string): string {
   const parts = ['🔔 *Orbit — Aprovação pendente*', '', message.trim()];
   if (APP_URL) parts.push('', `Acesse: ${APP_URL}`);
   return parts.join('\n');
+}
+
+/**
+ * Programa de Parceiros: texto pronto, vindo do banco (gam_whatsapp).
+ * gam_corretor leva o link da área do corretor; gam_equipe, o do Orbit.
+ */
+function buildGamText(kind: string, message: string): string {
+  const link = !APP_URL ? '' : kind === 'gam_corretor' ? `${APP_URL.replace(/\/+$/, '')}/programadeparceiros` : APP_URL;
+  return link ? `${message.trim()}\n\n${link}` : message.trim();
 }
 
 const pctBR = (v: number | null | undefined) =>
@@ -273,6 +284,8 @@ serve(async (req: Request) => {
             caption: card.caption,
             media: card.media,
           });
+        } else if (row.kind === 'gam_corretor' || row.kind === 'gam_equipe') {
+          enviada = await evo(cfg, '/message/sendText', { number, text: buildGamText(row.kind, row.message) });
         } else {
           enviada = await evo(cfg, '/message/sendText', { number, text: buildAlcadaText(row.message) });
         }

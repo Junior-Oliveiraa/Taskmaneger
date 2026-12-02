@@ -1,19 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Coins, Gift, HandCoins, ImagePlus, Loader2, Plus, Trash2, Wallet, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Coins, Gift, HandCoins, ImagePlus, Loader2, MessageCircle, Plus, Trash2, Wallet, X } from 'lucide-react';
 import ControleSegmentado from '../ControleSegmentado';
 import { supabase } from '../../lib/supabase';
 import { usePermissoes } from '../../lib/permissoes';
+import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../ConfirmModal';
-import { reduzirImagem } from '../../lib/gamificacao';
+import { consumirAberturaResgate, EVENTO_ABRIR_RESGATE, reduzirImagem } from '../../lib/gamificacao';
+import { RESGATE_ABERTO, SITUACAO_RESGATE, type SituacaoResgate } from '../../lib/gamResgate';
+import ResgateDetalhe, { type ResgateEquipe } from './ResgateDetalhe';
 import { Aviso, BOTAO, CAMPO, CARTAO, Indicador, Lista, Vazio } from './ui';
 
 // Aba Prêmios e resgates do menu Gamificação (etapa 4a).
 // O valor em reais só existe aqui: o corretor recebe os prêmios pela função
 // gam_loja, sem o valor. Resgates mudam de situação só pela função
-// gam_resgate_atualizar. Desenho em docs/gamificacao-etapa4.md.
+// gam_resgate_atualizar. Retirada sempre na sede: cada resgate abre um detalhe
+// com o andamento, as ações e a conversa com o corretor (ResgateDetalhe).
+// Desenho em docs/gamificacao-etapa4.md.
 
 type Forma = 'troca' | 'campanha' | 'ambos';
-type Situacao = 'pedido' | 'aprovado' | 'entregue' | 'confirmado' | 'recusado';
+type Situacao = SituacaoResgate;
 
 interface Premio {
   id: string;
@@ -27,27 +32,28 @@ interface Premio {
   ativo: boolean;
   mostrar_valor_lp: boolean;
   ordem: number;
+  variacao_rotulo: string | null;
+  variacoes: string[] | null;
 }
-interface Resgate {
-  id: string;
-  premio_nome: string;
-  pontos: number;
-  situacao: Situacao;
-  motivo_recusa: string | null;
-  pedido_em: string;
-  entregue_em: string | null;
-  gam_participantes: { nome: string } | { nome: string }[] | null;
-}
+type Resgate = ResgateEquipe;
 interface Painel { valor_ponto: number | null; soma_valores: number; soma_pontos: number; pontos_em_aberto: number }
 
 const FORMA_LABEL: Record<Forma, string> = { troca: 'Troca por pontos', campanha: 'Só prêmio (sem troca)', ambos: 'Troca e prêmio' };
-const SITUACAO: Record<Situacao, { texto: string; cls: string }> = {
-  pedido: { texto: 'Novo pedido', cls: 'text-amber-400' },
-  aprovado: { texto: 'Aprovado', cls: 'text-blue-400' },
-  entregue: { texto: 'Entregue', cls: 'text-emerald-400' },
-  confirmado: { texto: 'Recebimento confirmado', cls: 'text-emerald-400' },
-  recusado: { texto: 'Recusado', cls: 'text-zinc-500' },
+const COR_SITUACAO: Record<Situacao, string> = {
+  pedido: 'text-amber-400',
+  aprovado: 'text-blue-400',
+  pronto: 'text-violet-300',
+  entregue: 'text-emerald-400',
+  confirmado: 'text-emerald-400',
+  recusado: 'text-zinc-500',
+  cancelado: 'text-zinc-500',
 };
+const SITUACAO: Record<Situacao, { texto: string; cls: string }> = Object.fromEntries(
+  (Object.keys(COR_SITUACAO) as Situacao[]).map(s => [s, { texto: s === 'pedido' ? 'Novo pedido' : SITUACAO_RESGATE[s], cls: COR_SITUACAO[s] }]),
+) as Record<Situacao, { texto: string; cls: string }>;
+const COLUNAS_RESGATE =
+  'id, premio_nome, variacao, pontos, situacao, motivo_recusa, pedido_em, aprovado_em, pronto_em, entregue_em, confirmado_em, ' +
+  'recusado_em, cancelado_em, prazo_previsto, retirada_em, responsavel_id, campanha_id, gam_participantes(nome, telefone)';
 
 const reais = (n: number | null | undefined, casas = 2) =>
   n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -60,43 +66,61 @@ const botao = BOTAO;
 
 const PREMIO_VAZIO: Omit<Premio, 'id'> = {
   nome: '', descricao: '', foto_url: '', valor_reais: 0, pontos: null, forma: 'troca',
-  estoque: null, ativo: true, mostrar_valor_lp: false, ordem: 0,
+  estoque: null, ativo: true, mostrar_valor_lp: false, ordem: 0, variacao_rotulo: null, variacoes: null,
 };
 
 export default function PremiosResgatesAba() {
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
+  const { allUsers, currentUser } = useAuth();
 
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState('');
   const [premios, setPremios] = useState<Premio[]>([]);
   const [resgates, setResgates] = useState<Resgate[]>([]);
+  const [naoLidas, setNaoLidas] = useState<Record<string, number>>({});
   const [painel, setPainel] = useState<Painel | null>(null);
-  const [filtro, setFiltro] = useState<'pendentes' | 'entregues' | 'todos'>('pendentes');
+  const [filtro, setFiltro] = useState<'pendentes' | 'meus' | 'entregues' | 'todos'>('pendentes');
+  const [abertoId, setAbertoId] = useState<string | null>(null);
   // Visão do catálogo: lista (tabela) ou loja (cards lado a lado). Lembrada no navegador.
   const [visao, setVisao] = useState<'lista' | 'loja'>(() => (localStorage.getItem('gam_premios_visao') === 'loja' ? 'loja' : 'lista'));
   const mudarVisao = (v: 'lista' | 'loja') => { setVisao(v); localStorage.setItem('gam_premios_visao', v); };
   const [editando, setEditando] = useState<(Omit<Premio, 'id'> & { id?: string }) | null>(null);
   const [excluir, setExcluir] = useState<Premio | null>(null);
-  const [recusar, setRecusar] = useState<Resgate | null>(null);
-  const [ocupado, setOcupado] = useState<string | null>(null);
 
-  async function carregar() {
-    const [p, r, pn] = await Promise.all([
+  const carregar = useCallback(async () => {
+    const [p, r, pn, msgs, vistos] = await Promise.all([
       supabase.from('gam_premios').select('*').order('ordem').order('pontos'),
-      supabase.from('gam_resgates')
-        .select('id, premio_nome, pontos, situacao, motivo_recusa, pedido_em, entregue_em, gam_participantes(nome)')
-        .order('pedido_em', { ascending: false }).limit(300),
+      supabase.from('gam_resgates').select(COLUNAS_RESGATE).order('pedido_em', { ascending: false }).limit(300),
       supabase.rpc('gam_painel_premios'),
+      // Mensagens do corretor ainda não lidas pela equipe (selo na lista).
+      supabase.from('gam_resgate_mensagens').select('resgate_id, criado_em').eq('autor', 'corretor')
+        .order('criado_em', { ascending: false }).limit(1000),
+      supabase.from('gam_resgate_vistos').select('resgate_id, visto_em').eq('lado', 'equipe'),
     ]);
     const erro = p.error || r.error || pn.error;
     if (erro) setAviso(erro.message);
     setPremios((p.data ?? []) as Premio[]);
-    setResgates((r.data ?? []) as Resgate[]);
+    setResgates((r.data ?? []) as unknown as Resgate[]);
     setPainel(((pn.data ?? []) as Painel[])[0] ?? null);
+    const visto = new Map(((vistos.data ?? []) as { resgate_id: string; visto_em: string }[]).map(v => [v.resgate_id, v.visto_em]));
+    const contagem: Record<string, number> = {};
+    for (const m of (msgs.data ?? []) as { resgate_id: string; criado_em: string }[]) {
+      const v = visto.get(m.resgate_id);
+      if (!v || m.criado_em > v) contagem[m.resgate_id] = (contagem[m.resgate_id] ?? 0) + 1;
+    }
+    setNaoLidas(contagem);
     setCarregando(false);
-  }
+  }, []);
 
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  // Aberto por uma notificação (caixa de entrada ou sino).
+  useEffect(() => {
+    const abrir = () => { const id = consumirAberturaResgate(); if (id) { setAbertoId(id); carregar(); } };
+    abrir();
+    window.addEventListener(EVENTO_ABRIR_RESGATE, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, abrir);
+  }, [carregar]);
 
   async function confirmarExclusao() {
     const p = excluir!;
@@ -113,25 +137,23 @@ export default function PremiosResgatesAba() {
     await carregar();
   }
 
-  async function atualizarResgate(r: Resgate, acao: 'aprovar' | 'entregar' | 'recusar', motivo?: string) {
-    setOcupado(r.id);
-    const { error } = await supabase.rpc('gam_resgate_atualizar', { p_resgate: r.id, p_acao: acao, p_motivo: motivo ?? null });
-    setOcupado(null);
-    if (error) setAviso(error.message);
-    else if (acao === 'recusar') setAviso('Resgate recusado. Os pontos e o estoque voltaram.');
-    await carregar();
-  }
-
   if (carregando) {
     return <div className="flex items-center gap-2 text-body text-zinc-500"><Loader2 size={16} className="animate-spin" /> Carregando…</div>;
   }
 
-  const pendentes = resgates.filter(r => r.situacao === 'pedido' || r.situacao === 'aprovado');
+  const pendentes = resgates.filter(r => RESGATE_ABERTO.includes(r.situacao));
+  const meus = pendentes.filter(r => r.responsavel_id && r.responsavel_id === currentUser?.id);
   const listaResgates =
     filtro === 'pendentes' ? pendentes
-      : filtro === 'entregues' ? resgates.filter(r => r.situacao === 'entregue' || r.situacao === 'confirmado')
-        : resgates;
+      : filtro === 'meus' ? meus
+        : filtro === 'entregues' ? resgates.filter(r => r.situacao === 'entregue' || r.situacao === 'confirmado')
+          : resgates;
   const vp = painel?.valor_ponto ?? null;
+  const nomeUsuario = (id: string | null) => {
+    const u = id ? allUsers.find(x => x.id === id) : null;
+    return u ? (u.name || u.email).split(/\s+/)[0] : '—';
+  };
+  const aberto = abertoId ? resgates.find(r => r.id === abertoId) ?? null : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,7 +168,7 @@ export default function PremiosResgatesAba() {
         <Indicador icone={Wallet} titulo="Pontos de troca em aberto" valor={(painel?.pontos_em_aberto ?? 0).toLocaleString('pt-BR')}
           nota={vp == null ? undefined : <>Custo estimado: <span className="text-zinc-200">{reais((painel?.pontos_em_aberto ?? 0) * vp)}</span></>} />
         <Indicador icone={HandCoins} titulo="Resgates em andamento" valor={pendentes.length} destaque={pendentes.length > 0}
-          nota="Aguardando aprovação ou entrega." />
+          nota="Aguardando aprovação, separação ou retirada na sede." />
       </div>
 
       {/* Catálogo */}
@@ -258,13 +280,19 @@ export default function PremiosResgatesAba() {
           <div>
             <h2 className="text-heading font-semibold text-zinc-100">Resgates</h2>
             <p className="text-body text-zinc-400">
-              Pedido → aprovado → entregue → o corretor confirma o recebimento. Recusado, os pontos e o estoque voltam.
-              {pendentes.length > 0 && <> <span className="text-amber-400">{pendentes.length} aguardando.</span></>}
+              Pedido → aprovado → pronto para retirada → retirado na sede com o código do corretor. Recusado ou cancelado, os
+              pontos e o estoque voltam. Clique num resgate para ver o andamento e conversar com o corretor.
+              {pendentes.length > 0 && <> <span className="text-amber-400">{pendentes.length} em andamento.</span></>}
             </p>
           </div>
-          <ControleSegmentado<'pendentes' | 'entregues' | 'todos'>
+          <ControleSegmentado<'pendentes' | 'meus' | 'entregues' | 'todos'>
             ariaLabel="Filtrar resgates"
-            opcoes={[{ id: 'pendentes', label: 'Em andamento', contagem: pendentes.length }, { id: 'entregues', label: 'Entregues' }, { id: 'todos', label: 'Todos' }]}
+            opcoes={[
+              { id: 'pendentes', label: 'Em andamento', contagem: pendentes.length },
+              { id: 'meus', label: 'Comigo', contagem: meus.length },
+              { id: 'entregues', label: 'Retirados' },
+              { id: 'todos', label: 'Todos' },
+            ]}
             valor={filtro}
             onChange={setFiltro}
           />
@@ -282,34 +310,37 @@ export default function PremiosResgatesAba() {
                   <th className="py-2 pr-4 font-medium">Prêmio</th>
                   <th className="py-2 pr-4 font-medium text-right">Pontos</th>
                   <th className="py-2 pr-4 font-medium">Situação</th>
-                  <th className="py-2 font-medium sr-only">Ações</th>
+                  <th className="py-2 pr-4 font-medium">Previsão / retirada</th>
+                  <th className="py-2 pr-4 font-medium">Responsável</th>
+                  <th className="py-2 font-medium sr-only">Conversa</th>
                 </tr>
               </thead>
               <tbody>
                 {listaResgates.map(r => {
                   const part = Array.isArray(r.gam_participantes) ? r.gam_participantes[0] : r.gam_participantes;
+                  const novas = naoLidas[r.id] ?? 0;
+                  const quando = r.situacao === 'pronto' && r.retirada_em ? dataHoraBr(r.retirada_em)
+                    : RESGATE_ABERTO.includes(r.situacao) && r.prazo_previsto ? new Date(`${r.prazo_previsto}T12:00:00`).toLocaleDateString('pt-BR')
+                      : r.confirmado_em ? dataHoraBr(r.confirmado_em) : '—';
                   return (
-                    <tr key={r.id} className="border-b border-zinc-900 last:border-0 hover:bg-[#161619] transition-colors align-top">
+                    <tr key={r.id} tabIndex={0} onClick={() => setAbertoId(r.id)}
+                      onKeyDown={e => { if (e.key === 'Enter') setAbertoId(r.id); }}
+                      className="border-b border-zinc-900 last:border-0 hover:bg-[#161619] transition-colors align-top cursor-pointer focus-visible:outline-none focus-visible:bg-[#161619]">
                       <td className="py-2 pr-4 text-zinc-400 tabular-nums whitespace-nowrap">{dataHoraBr(r.pedido_em)}</td>
                       <td className="py-2 pr-4 text-zinc-200">{part?.nome ?? '—'}</td>
-                      <td className="py-2 pr-4 text-zinc-200">{r.premio_nome}</td>
+                      <td className="py-2 pr-4 text-zinc-200">{r.premio_nome}{r.variacao && <span className="text-zinc-500"> · {r.variacao}</span>}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-zinc-300">{r.pontos > 0 ? r.pontos.toLocaleString('pt-BR') : <span className="text-zinc-500">Campanha</span>}</td>
                       <td className="py-2 pr-4">
                         <span className={SITUACAO[r.situacao].cls}>{SITUACAO[r.situacao].texto}</span>
                         {r.motivo_recusa && <span className="block text-caption text-zinc-500">{r.motivo_recusa}</span>}
                       </td>
+                      <td className="py-2 pr-4 text-zinc-400 tabular-nums whitespace-nowrap">{quando}</td>
+                      <td className="py-2 pr-4 text-zinc-400">{nomeUsuario(r.responsavel_id)}</td>
                       <td className="py-2 text-right whitespace-nowrap">
-                        {podeEditar && (r.situacao === 'pedido' || r.situacao === 'aprovado') && (
-                          <div className="inline-flex items-center gap-3">
-                            {ocupado === r.id && <Loader2 size={14} className="animate-spin text-zinc-500" />}
-                            {r.situacao === 'pedido' ? (
-                              <button type="button" disabled={!!ocupado} className="text-blue-400 hover:text-blue-300" onClick={() => atualizarResgate(r, 'aprovar')}>Aprovar</button>
-                            ) : (
-                              <button type="button" disabled={!!ocupado} className="text-emerald-400 hover:text-emerald-300" onClick={() => atualizarResgate(r, 'entregar')}>Marcar entregue</button>
-                            )}
-                            <button type="button" disabled={!!ocupado} className="text-zinc-400 hover:text-red-400" onClick={() => setRecusar(r)}>Recusar</button>
-                          </div>
-                        )}
+                        <span className={`inline-flex items-center gap-1.5 ${novas ? 'text-blue-300' : 'text-zinc-500'}`}>
+                          <MessageCircle size={14} aria-hidden />
+                          {novas > 0 ? <span className="text-caption font-semibold">{novas} nova{novas > 1 ? 's' : ''}</span> : <span className="sr-only">Abrir</span>}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -329,12 +360,8 @@ export default function PremiosResgatesAba() {
         />
       )}
 
-      {recusar && (
-        <RecusaModal
-          resgate={recusar}
-          onFechar={() => setRecusar(null)}
-          onConfirmar={async (motivo) => { const r = recusar; setRecusar(null); await atualizarResgate(r, 'recusar', motivo); }}
-        />
+      {aberto && (
+        <ResgateDetalhe resgate={aberto} podeEditar={podeEditar} onFechar={() => { setAbertoId(null); carregar(); }} onMudou={carregar} />
       )}
 
       <ConfirmModal
@@ -394,6 +421,9 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
   const [previa, setPrevia] = useState(premio.foto_url);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [rotuloVariacao, setRotuloVariacao] = useState(premio.variacao_rotulo ?? '');
+  const [textoVariacoes, setTextoVariacoes] = useState((premio.variacoes ?? []).join(', '));
+  const variacoes = [...new Set(textoVariacoes.split(',').map(v => v.trim()).filter(Boolean))];
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => { if (previa.startsWith('blob:')) URL.revokeObjectURL(previa); }, [previa]);
@@ -440,6 +470,8 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
       ativo: p.ativo,
       mostrar_valor_lp: p.mostrar_valor_lp,
       ordem: Number(p.ordem) || 0,
+      variacao_rotulo: variacoes.length ? (rotuloVariacao.trim() || 'Opção') : null,
+      variacoes: variacoes.length ? variacoes : null,
     };
     const r = p.id
       ? await supabase.from('gam_premios').update(dados).eq('id', p.id)
@@ -513,6 +545,22 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
           </label>
         </div>
 
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <label className="flex flex-col gap-1">
+            <span className="text-caption text-zinc-500">Variação (opcional)</span>
+            <input className={campo} placeholder="Ex.: Tamanho, Voltagem, Cor" value={rotuloVariacao} maxLength={40}
+              onChange={e => setRotuloVariacao(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-caption text-zinc-500">Opções, separadas por vírgula</span>
+            <input className={campo} placeholder="Ex.: P, M, G, GG" value={textoVariacoes}
+              onChange={e => setTextoVariacoes(e.target.value)} />
+            <span className="text-caption text-zinc-500">
+              {variacoes.length ? `O corretor escolhe entre: ${variacoes.join(' · ')}.` : 'Sem opções, o corretor resgata direto.'}
+            </span>
+          </label>
+        </div>
+
         <label className="flex items-start gap-2 text-body text-zinc-300">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={p.ativo} onChange={e => setP({ ...p, ativo: e.target.checked })} />
           Ativo (aparece na loja, se for de troca)
@@ -529,31 +577,6 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
           <button type="submit" className={botao} disabled={salvando}>
             {salvando && <Loader2 size={14} className="animate-spin" />} Salvar
           </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function RecusaModal({ resgate, onFechar, onConfirmar }: { resgate: Resgate; onFechar: () => void; onConfirmar: (motivo: string) => void }) {
-  const [motivo, setMotivo] = useState('');
-  return (
-    <Modal titulo="Recusar resgate" onFechar={onFechar}>
-      <form
-        className="px-5 py-4 flex flex-col gap-4"
-        onSubmit={e => { e.preventDefault(); if (motivo.trim()) onConfirmar(motivo.trim()); }}
-      >
-        <p className="text-body text-zinc-400">
-          {resgate.premio_nome} · {resgate.pontos.toLocaleString('pt-BR')} pontos. Os pontos voltam para o corretor e o estoque é reposto.
-          Se o prazo de resgate já tiver passado, ele ganha 7 dias para escolher outro prêmio.
-        </p>
-        <label className="flex flex-col gap-1">
-          <span className="text-caption text-zinc-500">Motivo (o corretor vê)</span>
-          <input className={campo} value={motivo} autoFocus onChange={e => setMotivo(e.target.value)} />
-        </label>
-        <div className="flex justify-end gap-2">
-          <button type="button" className="px-3 py-1.5 text-body text-zinc-400 hover:text-zinc-200" onClick={onFechar}>Cancelar</button>
-          <button type="submit" className={botao} disabled={!motivo.trim()}>Recusar</button>
         </div>
       </form>
     </Modal>

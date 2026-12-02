@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Coins, Loader2, Medal } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Coins, Loader2, Medal } from 'lucide-react';
 import { nomeProprio } from '../../lib/gamCorretor';
 import { supabaseParceiros as sb } from '../../lib/supabaseParceiros';
-import { BOTAO, BOTAO_PRIMARIO, CARD, Lista } from '../gamificacao/ui';
+import {
+  APOIO, AZUL, BTN, BTN_CONTORNO, BTN_PRETO, CAIXA, CINZA, DISPLAY, ERRO, FOCO, LINHA, OK, PRETO, ROTULO, SELO, SUAVE, TEXTO,
+} from './estiloLp';
 
 // Campanhas na área do corretor (etapa 4b) e o pedido de revisão
-// (contestação), usado também no extrato. Tudo vem de funções do banco que já
-// filtram o público, a visibilidade e a autorização de nome (LGPD).
+// (contestação), usado também no extrato. Mesma linha visual da LP pública
+// (estiloLp). Tudo vem de funções do banco que já filtram o público, a
+// visibilidade e a autorização de nome (LGPD).
 
 type Tipo = 'autonomos' | 'corretores' | 'imobiliarias';
 interface Meta { etapa: string; quantidade: number; janela: string; bonus: number; feito: number | null }
@@ -35,11 +38,21 @@ const FASE: Record<string, string> = {
 
 const dataBr = (d: string) => new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR');
 const pts = (n: number) => Number(n).toLocaleString('pt-BR');
-const cartao = CARD;
-const botaoPrimario = `${BOTAO_PRIMARIO} h-10`;
+const TITULO_SECAO = `m-0 ${DISPLAY} font-normal text-[22px] @3xl:text-[26px] leading-tight ${TEXTO}`;
+const LINHA_LISTA = `border-t ${LINHA} first:border-t-0`;
 
 function Carregando() {
-  return <div className="py-10 flex justify-center"><Loader2 size={24} className="text-blue-500 animate-spin" aria-label="Carregando" /></div>;
+  return <div className="py-14 flex justify-center"><Loader2 size={22} className="text-[#0056B3] animate-spin" aria-label="Carregando" /></div>;
+}
+
+/** Selo de fase: preto quando em andamento, contorno nas demais. */
+function SeloFase({ fase, extra }: { fase: string; extra?: string }) {
+  const ativa = fase === 'ativa';
+  return (
+    <span className={`${SELO} ${ativa ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white' : 'border-[#0A0A0A] text-[#0A0A0A]'}`}>
+      {FASE[fase] ?? fase}{extra ?? ''}
+    </span>
+  );
 }
 
 export default function CampanhasCorretor() {
@@ -53,28 +66,46 @@ export default function CampanhasCorretor() {
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
 
-  if (erro) return <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-body text-red-300">{erro}</p>;
+  if (erro) return <p role="alert" className={ERRO}>{erro}</p>;
   if (!lista) return <Carregando />;
 
   const atual = lista.find(c => c.id === sel);
   if (atual) return <DetalheCampanha c={atual} onVoltar={() => setSel(null)} onMudou={carregar} />;
 
   if (lista.length === 0) {
-    return <p className={`${cartao} px-4 py-4 text-body text-zinc-400`}>Nenhuma campanha para o seu perfil no momento. Fique de olho: novas campanhas aparecem aqui.</p>;
+    return (
+      <div className={`${CAIXA} px-6 py-10`}>
+        <span className={ROTULO}>Campanhas</span>
+        <p className={`m-0 text-[15px] leading-relaxed ${APOIO}`}>Nenhuma campanha para o seu perfil no momento. Fique de olho: novas campanhas aparecem aqui.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {lista.map(c => (
-        <button key={c.id} type="button" onClick={() => { setSel(c.id); window.scrollTo({ top: 0 }); }} className={`${cartao} overflow-hidden text-left hover:border-zinc-700`}>
-          {c.capa_url && <img src={c.capa_url} alt="" className="aspect-[16/7] w-full object-cover" loading="lazy" />}
-          <div className="p-4 flex flex-col gap-1">
-            <span className="text-caption text-blue-300">{FASE[c.fase] ?? c.fase} · até {dataBr(c.fim)}</span>
-            <span className="text-heading font-semibold text-zinc-100">{c.nome}</span>
-            {c.descricao && <span className="text-body text-zinc-400">{c.descricao}</span>}
-            {c.minha_posicao && <span className="text-body text-zinc-200 pt-1">Sua posição: <b className="tabular-nums">{c.minha_posicao.posicao}º</b> · {pts(c.minha_posicao.pontos)} pts</span>}
+        <article key={c.id} className={`flex flex-wrap ${CAIXA} overflow-hidden`}>
+          {c.capa_url && (
+            <img src={c.capa_url} alt="" loading="lazy" className="flex-[1_1_380px] min-w-0 w-full h-[220px] @3xl:h-auto @3xl:min-h-[280px] object-cover bg-[#E5E7EB]" />
+          )}
+          <div className="flex-[1_1_440px] min-w-0 p-6 @3xl:p-10 flex flex-col gap-4">
+            <div className="flex flex-wrap gap-3 items-center">
+              <SeloFase fase={c.fase} />
+              <span className={`text-[12px] font-light ${APOIO}`}>{dataBr(c.inicio)} a {dataBr(c.fim)}</span>
+            </div>
+            <h3 className={`m-0 ${DISPLAY} font-normal text-[26px] @3xl:text-[34px] leading-tight ${TEXTO}`}>{c.nome}</h3>
+            {c.descricao && <p className={`m-0 text-[14px] leading-relaxed ${APOIO}`}>{c.descricao}</p>}
+            {c.minha_posicao && (
+              <p className={`m-0 text-[14px] ${TEXTO}`}>
+                Sua posição: <span className={`${DISPLAY} text-[22px] font-semibold tabular-nums`}>{c.minha_posicao.posicao}º</span>
+                <span className={`ml-2 font-light tabular-nums ${APOIO}`}>{pts(c.minha_posicao.pontos)} pts</span>
+              </p>
+            )}
+            <button type="button" onClick={() => { setSel(c.id); window.scrollTo({ top: 0 }); }} className={`${BTN_PRETO} self-start mt-2`}>
+              Ver regras e ranking <ChevronRight size={14} strokeWidth={1.5} aria-hidden />
+            </button>
           </div>
-        </button>
+        </article>
       ))}
     </div>
   );
@@ -102,92 +133,129 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
   const premiosDe = (t: Tipo) => c.premios.filter(p => p.tipo === t);
 
   return (
-    <div className="flex flex-col gap-4">
-      <button type="button" onClick={onVoltar} className="self-start -ml-1 inline-flex items-center gap-1.5 text-body text-zinc-400 hover:text-zinc-200">
-        <ArrowLeft size={16} aria-hidden /> Campanhas
+    <div className="flex flex-col gap-6">
+      <button type="button" onClick={onVoltar} className={`self-start inline-flex items-center gap-2 text-[12px] tracking-[0.2em] uppercase font-semibold ${TEXTO} hover:text-[#0056B3] transition-colors ${FOCO}`}>
+        <ArrowLeft size={14} strokeWidth={1.5} aria-hidden /> Campanhas
       </button>
 
-      <section className={`${cartao} overflow-hidden`}>
-        {c.capa_url && <img src={c.capa_url} alt="" className="aspect-[16/7] w-full object-cover" />}
-        <div className="p-4 flex flex-col gap-1">
-          <span className="text-caption text-blue-300">{FASE[c.fase] ?? c.fase}{c.fase === 'contestacao' && c.contestacao_ate ? ` · revisão até ${dataBr(c.contestacao_ate)}` : ''}</span>
-          <h2 className="text-title font-semibold text-zinc-100">{c.nome}</h2>
-          <p className="text-body text-zinc-400">{dataBr(c.inicio)} a {dataBr(c.fim)}</p>
-          {c.descricao && <p className="text-body text-zinc-300 pt-1">{c.descricao}</p>}
+      <section className={`flex flex-wrap ${CAIXA} overflow-hidden`}>
+        {c.capa_url && <img src={c.capa_url} alt="" className="flex-[1_1_380px] min-w-0 w-full h-[220px] @3xl:h-auto @3xl:min-h-[300px] object-cover bg-[#E5E7EB]" />}
+        <div className="flex-[1_1_440px] min-w-0 p-6 @3xl:p-10 flex flex-col gap-4">
+          <div className="flex flex-wrap gap-3 items-center">
+            <SeloFase fase={c.fase} extra={c.fase === 'contestacao' && c.contestacao_ate ? ` · revisão até ${dataBr(c.contestacao_ate)}` : ''} />
+            <span className={`text-[12px] font-light ${APOIO}`}>{dataBr(c.inicio)} a {dataBr(c.fim)}</span>
+          </div>
+          <h2 className={`m-0 ${DISPLAY} font-normal text-[30px] @3xl:text-[42px] leading-tight ${TEXTO}`}>{c.nome}</h2>
+          {c.descricao && <p className={`m-0 text-[15px] leading-relaxed ${APOIO}`}>{c.descricao}</p>}
         </div>
       </section>
 
       {!c.aceito && (
-        <section className="rounded-2xl border border-blue-500/30 bg-[#121214] p-4 flex flex-col gap-3">
-          <h3 className="text-heading font-semibold text-zinc-100">Regulamento</h3>
-          <div className="max-h-56 overflow-auto text-body text-zinc-300 whitespace-pre-wrap">{c.regulamento}</div>
-          <button type="button" className={botaoPrimario} onClick={aceitar} disabled={aceitando}>
-            {aceitando ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} Li e aceito o regulamento
+        <section className={`bg-white border-2 border-[#0056B3] p-6 flex flex-col gap-4`}>
+          <div>
+            <span className={ROTULO}>Antes de participar</span>
+            <h3 className={TITULO_SECAO}>Regulamento</h3>
+          </div>
+          <div className={`max-h-56 overflow-auto text-[14px] leading-relaxed whitespace-pre-wrap ${APOIO}`}>{c.regulamento}</div>
+          <button type="button" className={`${BTN} h-12 px-6 bg-[#0056B3] text-white hover:bg-[#004494] self-start`} onClick={aceitar} disabled={aceitando}>
+            {aceitando ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />} Li e aceito o regulamento
           </button>
         </section>
       )}
 
       {(c.minha_posicao || c.posicao_imobiliaria) && (
-        <section className="grid grid-cols-2 gap-3">
+        <section className="grid grid-cols-2 gap-4">
           {c.minha_posicao && (
-            <div className={`${cartao} p-4`}>
-              <p className="text-caption text-zinc-500">Sua posição</p>
-              <p className="text-title font-semibold text-zinc-100 tabular-nums">{c.minha_posicao.posicao}º</p>
-              <p className="text-caption text-zinc-500 tabular-nums">{pts(c.minha_posicao.pontos)} pts</p>
+            <div className={`${PRETO} text-white p-6`}>
+              <p className="m-0 text-[12px] tracking-[0.2em] uppercase font-semibold text-white/60">Sua posição</p>
+              <p className={`mt-5 m-0 ${DISPLAY} text-[44px] leading-none font-semibold tabular-nums`}>{c.minha_posicao.posicao}º</p>
+              <p className="mt-2 m-0 text-[13px] font-light text-white/70 tabular-nums">{pts(c.minha_posicao.pontos)} pts</p>
             </div>
           )}
           {c.posicao_imobiliaria && (
-            <div className={`${cartao} p-4`}>
-              <p className="text-caption text-zinc-500">Sua imobiliária</p>
-              <p className="text-title font-semibold text-zinc-100 tabular-nums">{c.posicao_imobiliaria.posicao}º</p>
-              <p className="text-caption text-zinc-500 tabular-nums">{pts(c.posicao_imobiliaria.pontos)} pts</p>
+            <div className={`${CAIXA} p-6`}>
+              <p className={`m-0 text-[12px] tracking-[0.2em] uppercase font-semibold ${AZUL}`}>Sua imobiliária</p>
+              <p className={`mt-5 m-0 ${DISPLAY} text-[44px] leading-none font-semibold tabular-nums ${TEXTO}`}>{c.posicao_imobiliaria.posicao}º</p>
+              <p className={`mt-2 m-0 text-[13px] font-light tabular-nums ${APOIO}`}>{pts(c.posicao_imobiliaria.pontos)} pts</p>
             </div>
           )}
         </section>
       )}
 
-      <section className={`${cartao} p-4 flex flex-col gap-3`}>
-        <h3 className="text-heading font-semibold text-zinc-100">Como pontuar</h3>
-        <ul className="flex flex-col gap-2 text-body text-zinc-300">
-          <li>Visitas cadastradas, propostas em análise e vendas{c.empreendimentos ? ` em ${c.empreendimentos.join(', ')}` : ''} contam para esta campanha.</li>
-          {(c.pontos ?? []).map(p => {
-            const partes = ([['visita', p.visita], ['proposta', p.proposta], ['venda', p.venda]] as const)
-              .filter(([, v]) => v > 0).map(([et, v]) => `${et} ${pts(v)} pts`);
-            return partes.length ? <li key={p.nome}>Em <b className="text-zinc-100">{p.nome}</b>: {partes.join(', ')}.</li> : null;
-          })}
-          {c.metas.map((m, i) => {
-            const [um, varios] = ETAPA[m.etapa] ?? [m.etapa, m.etapa];
-            return (
-              <li key={i} className="flex flex-col gap-1">
-                <span>{m.quantidade} {m.quantidade === 1 ? um : varios} {JANELA[m.janela]} dão <b className="text-zinc-100">+{pts(m.bonus)} pts</b>.</span>
-                {m.feito != null && (
-                  <span className="flex items-center gap-2">
-                    <span className="h-2 flex-1 rounded-full bg-zinc-800 overflow-hidden">
-                      <span className="block h-full bg-blue-500" style={{ width: `${Math.min(100, (m.feito / m.quantidade) * 100)}%` }} />
-                    </span>
-                    <span className="text-caption text-zinc-400 tabular-nums">{Math.min(m.feito, m.quantidade)}/{m.quantidade}</span>
+      <section className={`${CAIXA} p-6 @3xl:p-8 flex flex-col gap-5`}>
+        <div>
+          <span className={ROTULO}>Regras</span>
+          <h3 className={TITULO_SECAO}>Como pontuar</h3>
+        </div>
+        <p className={`m-0 text-[14px] leading-relaxed ${APOIO}`}>
+          Visitas cadastradas, propostas em análise e vendas{c.empreendimentos ? ` em ${c.empreendimentos.join(', ')}` : ''} contam para esta campanha.
+        </p>
+        {(c.pontos ?? []).length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px] text-left border-collapse">
+              <caption className="sr-only">Pontos por etapa em {c.nome}</caption>
+              <thead>
+                <tr className={`text-[11px] tracking-[0.15em] uppercase ${APOIO} border-b ${LINHA}`}>
+                  <th scope="col" className="py-2.5 pr-4 font-semibold">Empreendimento</th>
+                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Visita</th>
+                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Proposta</th>
+                  <th scope="col" className="py-2.5 font-semibold text-right">Venda</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.pontos.map(p => (
+                  <tr key={p.nome} className={`border-b ${LINHA} last:border-0`}>
+                    <th scope="row" className={`py-2.5 pr-4 font-medium ${TEXTO}`}>{p.nome}</th>
+                    {[p.visita, p.proposta, p.venda].map((v, i) => (
+                      <td key={i} className={`py-2.5 ${i < 2 ? 'pr-4' : ''} text-right tabular-nums font-semibold ${v > 0 ? AZUL : SUAVE}`}>{v > 0 ? `+${pts(v)}` : '—'}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {c.metas.length > 0 && (
+          <ul className={`m-0 p-0 list-none flex flex-col border-t ${LINHA}`}>
+            {c.metas.map((m, i) => {
+              const [um, varios] = ETAPA[m.etapa] ?? [m.etapa, m.etapa];
+              return (
+                <li key={i} className={`py-4 border-b ${LINHA} flex flex-col gap-2`}>
+                  <span className={`text-[14px] ${TEXTO}`}>
+                    {m.quantidade} {m.quantidade === 1 ? um : varios} {JANELA[m.janela]} dão <span className={`font-semibold ${AZUL}`}>+{pts(m.bonus)} pts</span>.
                   </span>
-                )}
-              </li>
-            );
-          })}
-          {c.bonus_teto && <li className="text-zinc-400">Bônus limitado a {pts(c.bonus_teto)} pts por corretor nesta campanha.</li>}
-        </ul>
+                  {m.feito != null && (
+                    <span className="flex items-center gap-3">
+                      <span className="h-1.5 flex-1 bg-[#E5E7EB] overflow-hidden">
+                        <span className="block h-full bg-[#0056B3]" style={{ width: `${Math.min(100, (m.feito / m.quantidade) * 100)}%` }} />
+                      </span>
+                      <span className={`text-[12px] font-semibold tabular-nums ${APOIO}`}>{Math.min(m.feito, m.quantidade)}/{m.quantidade}</span>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {c.bonus_teto && <p className={`m-0 text-[13px] font-light ${APOIO}`}>Bônus limitado a {pts(c.bonus_teto)} pts por corretor nesta campanha.</p>}
       </section>
 
       {c.classificacoes.some(t => premiosDe(t).length > 0) && (
-        <section className={`${cartao} p-4 flex flex-col gap-3`}>
-          <h3 className="text-heading font-semibold text-zinc-100">Prêmios</h3>
+        <section className={`${CAIXA} p-6 @3xl:p-8 flex flex-col gap-5`}>
+          <div>
+            <span className={ROTULO}>Premiação</span>
+            <h3 className={TITULO_SECAO}>Prêmios</h3>
+          </div>
           {c.classificacoes.filter(t => premiosDe(t).length).map(t => (
-            <div key={t} className="flex flex-col gap-2">
-              {c.classificacoes.length > 1 && <p className="text-caption text-zinc-500">{TIPO[t]}</p>}
+            <div key={t} className="flex flex-col">
+              {c.classificacoes.length > 1 && <p className={`m-0 mb-2 text-[11px] tracking-[0.15em] uppercase font-semibold ${APOIO}`}>{TIPO[t]}</p>}
               {premiosDe(t).map(p => (
-                <div key={p.posicao} className="flex items-center gap-3">
+                <div key={p.posicao} className={`flex items-center gap-4 py-3 border-t ${LINHA}`}>
+                  <span className={`w-10 ${DISPLAY} text-[22px] font-semibold tabular-nums ${TEXTO}`}>{p.posicao}º</span>
                   {p.foto_url
-                    ? <img src={p.foto_url} alt="" className="h-12 w-12 rounded-lg object-cover bg-zinc-900" />
-                    : <span className="h-12 w-12 rounded-lg bg-zinc-900 border border-zinc-800 inline-flex items-center justify-center text-blue-300" aria-hidden><Coins size={18} /></span>}
-                  <span className="text-body text-zinc-400 tabular-nums w-8">{p.posicao}º</span>
-                  <span className="text-body text-zinc-100">{p.nome}</span>
+                    ? <img src={p.foto_url} alt="" className="size-14 object-cover bg-[#E5E7EB]" />
+                    : <span className={`size-14 ${CINZA} border ${LINHA} inline-flex items-center justify-center ${AZUL}`} aria-hidden><Coins size={20} strokeWidth={1.5} /></span>}
+                  <span className={`text-[15px] ${TEXTO}`}>{p.nome}</span>
                 </div>
               ))}
             </div>
@@ -196,43 +264,57 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
       )}
 
       {c.ganhadores && c.ganhadores.length > 0 && (
-        <section className={`${cartao} p-4 flex flex-col gap-2`}>
-          <h3 className="text-heading font-semibold text-zinc-100">Ganhadores</h3>
-          {c.ganhadores.map(g => (
-            <div key={`${g.tipo}-${g.posicao}`} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 ${g.eu ? 'bg-blue-500/10' : ''}`}>
-              <Medal size={18} className={g.posicao === 1 ? 'text-amber-400' : 'text-zinc-500'} />
-              <span className="text-body text-zinc-400 tabular-nums w-8">{g.posicao}º</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-body text-zinc-100">{g.nome}{g.eu ? ' (você)' : ''}</span>
-                <span className="block text-caption text-zinc-500">{g.premio}{c.classificacoes.length > 1 ? ` · ${TIPO[g.tipo]}` : ''}</span>
-              </span>
-            </div>
-          ))}
-          {c.ganhadores.some(g => g.eu) && <p className="text-caption text-zinc-400">Parabéns! Acompanhe a entrega em Loja → Meus resgates.</p>}
+        <section className={`${CAIXA} p-6 @3xl:p-8 flex flex-col gap-4`}>
+          <div>
+            <span className={ROTULO}>Resultado</span>
+            <h3 className={TITULO_SECAO}>Ganhadores</h3>
+          </div>
+          <div className="flex flex-col">
+            {c.ganhadores.map(g => (
+              <div key={`${g.tipo}-${g.posicao}`} className={`flex items-center gap-3 px-2 py-3 border-t ${LINHA} ${g.eu ? 'bg-[#0056B3]/[0.06]' : ''}`}>
+                <Medal size={18} strokeWidth={1.5} className={g.posicao === 1 ? 'text-amber-500' : SUAVE} aria-hidden />
+                <span className={`w-8 text-[14px] tabular-nums ${SUAVE}`}>{g.posicao}º</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-[15px] ${g.eu ? `font-semibold ${AZUL}` : TEXTO}`}>{g.nome}{g.eu ? ' (você)' : ''}</span>
+                  <span className={`block text-[12px] font-light ${APOIO}`}>{g.premio}{c.classificacoes.length > 1 ? ` · ${TIPO[g.tipo]}` : ''}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          {c.ganhadores.some(g => g.eu) && <p className={`m-0 text-[13px] ${AZUL}`}>Parabéns! Acompanhe a entrega em Loja → Meus resgates.</p>}
         </section>
       )}
 
       {c.classificacoes.length > 0 && c.fase !== 'agendada' && (
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-heading font-semibold text-zinc-100">Classificação{c.fase === 'ativa' ? ' parcial' : ''}</h3>
+        <section className={`${CAIXA} flex flex-col`}>
+          <header className={`flex flex-wrap items-end justify-between gap-4 px-6 py-5 border-b ${LINHA}`}>
+            <div>
+              <span className={ROTULO}>{c.fase === 'ativa' ? 'Parcial' : 'Final'}</span>
+              <h3 className={TITULO_SECAO}>Classificação</h3>
+            </div>
             {c.classificacoes.length > 1 && (
-              <Lista<Tipo> className="min-w-[180px]" valor={tipo ?? ''} onChange={setTipo} ariaLabel="Classificação"
-                opcoes={c.classificacoes.map(t => ({ value: t, label: TIPO[t] }))} />
+              <div role="radiogroup" aria-label="Classificação" className="flex flex-wrap gap-2">
+                {c.classificacoes.map(t => (
+                  <button key={t} type="button" role="radio" aria-checked={tipo === t} onClick={() => setTipo(t)}
+                    className={`${BTN} h-9 px-4 border ${tipo === t ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white' : 'border-[#D1D5DB] text-[#0A0A0A] hover:border-[#0A0A0A]'}`}>
+                    {TIPO[t]}
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
+          </header>
           {linhas == null ? <Carregando /> : linhas.length === 0 ? (
-            <p className={`${cartao} px-4 py-4 text-body text-zinc-400`}>Ninguém pontuou ainda.</p>
+            <p className={`m-0 px-6 py-8 text-[14px] ${APOIO}`}>Ninguém pontuou ainda.</p>
           ) : (
-            <ul className={`${cartao} divide-y divide-zinc-900`}>
+            <ul className="m-0 p-0 list-none flex flex-col">
               {linhas.map(l => (
-                <li key={l.posicao} className={`flex items-center gap-3 px-4 py-3 ${l.eu ? 'bg-blue-500/10' : ''}`}>
-                  <span className="w-8 text-body text-zinc-500 tabular-nums">{l.posicao}º</span>
+                <li key={l.posicao} className={`flex items-center gap-3 px-6 min-h-14 py-2.5 ${LINHA_LISTA} ${l.eu ? 'bg-[#0056B3]/[0.06]' : ''}`}>
+                  <span className={`w-9 text-[14px] tabular-nums ${SUAVE}`}>{l.posicao}º</span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-body ${l.eu ? 'text-blue-200 font-medium' : 'text-zinc-100'}`}>{l.nome}{l.eu ? ' (você)' : ''}</span>
-                    {l.imobiliaria && <span className="block truncate text-caption text-zinc-500">{nomeProprio(l.imobiliaria)}</span>}
+                    <span className={`block truncate text-[15px] ${l.eu ? `font-semibold ${AZUL}` : TEXTO}`}>{l.nome}{l.eu ? ' (você)' : ''}</span>
+                    {l.imobiliaria && <span className={`block truncate text-[12px] font-light ${APOIO}`}>{nomeProprio(l.imobiliaria)}</span>}
                   </span>
-                  <span className="text-body text-zinc-100 tabular-nums">{pts(l.pontos)}</span>
+                  <span className={`text-[15px] font-semibold tabular-nums ${TEXTO}`}>{pts(l.pontos)}</span>
                 </li>
               ))}
             </ul>
@@ -244,7 +326,8 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
         contestar ? (
           <PedirRevisao campanhaId={c.id} onFechar={() => setContestar(false)} />
         ) : (
-          <button type="button" onClick={() => setContestar(true)} className="self-start text-body text-blue-400 hover:text-blue-300">
+          <button type="button" onClick={() => setContestar(true)}
+            className={`self-start inline-flex items-center gap-2 pb-1 border-b border-[#0A0A0A] text-[12px] tracking-[0.2em] uppercase font-semibold ${TEXTO} hover:text-[#0056B3] hover:border-[#0056B3] transition-colors ${FOCO}`}>
             Algum ponto ficou de fora? Peça uma revisão
           </button>
         )
@@ -270,18 +353,22 @@ export function PedirRevisao({ campanhaId, onFechar }: { campanhaId?: string; on
   }
 
   return (
-    <form onSubmit={enviar} className={`${cartao} p-4 flex flex-col gap-3`}>
-      <h3 className="text-heading font-semibold text-zinc-100">Pedir revisão</h3>
-      <p className="text-body text-zinc-400">Conte o que faltou: cliente, empreendimento e data da visita, proposta ou venda.</p>
+    <form onSubmit={enviar} className={`${CAIXA} p-6 flex flex-col gap-4`}>
+      <div>
+        <span className={ROTULO}>Revisão</span>
+        <h3 className={TITULO_SECAO}>Pedir revisão</h3>
+        <p className={`mt-2 m-0 text-[14px] leading-relaxed ${APOIO}`}>Conte o que faltou: cliente, empreendimento e data da visita, proposta ou venda.</p>
+      </div>
       <textarea
-        className="min-h-[110px] rounded-lg bg-[#0c0c0e] border border-zinc-800 px-3 py-2 text-[16px] text-zinc-100 outline-none focus:border-zinc-600"
+        aria-label="O que faltou"
+        className={`min-h-[120px] bg-white border border-[#D1D5DB] px-4 py-3 text-[16px] ${TEXTO} outline-none focus:border-[#0056B3] transition-colors`}
         maxLength={2000} value={texto} onChange={e => setTexto(e.target.value)}
       />
-      {msg && <p role="status" className={`text-body ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`}>{msg.texto}</p>}
-      <div className="flex gap-2">
-        <button type="button" className={`${BOTAO} flex-1 h-10`} onClick={onFechar}>Fechar</button>
-        <button type="submit" className={`${botaoPrimario} flex-1`} disabled={enviando || !texto.trim()}>
-          {enviando && <Loader2 size={18} className="animate-spin" />} Enviar
+      {msg && <p role="status" className={msg.ok ? OK : ERRO}>{msg.texto}</p>}
+      <div className="flex gap-3">
+        <button type="button" className={`${BTN_CONTORNO} flex-1`} onClick={onFechar}>Fechar</button>
+        <button type="submit" className={`${BTN_PRETO} flex-1`} disabled={enviando || !texto.trim()}>
+          {enviando && <Loader2 size={16} className="animate-spin" aria-hidden />} Enviar
         </button>
       </div>
     </form>
@@ -296,14 +383,19 @@ export function MinhasRevisoes() {
   }, []);
   if (!lista || lista.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-heading font-semibold text-zinc-100">Meus pedidos de revisão</h3>
-      <ul className={`${cartao} divide-y divide-zinc-900`}>
+    <section className={`${CAIXA} flex flex-col`}>
+      <header className={`px-6 py-5 border-b ${LINHA}`}>
+        <span className={ROTULO}>Atendimento</span>
+        <h3 className={TITULO_SECAO}>Meus pedidos de revisão</h3>
+      </header>
+      <ul className="m-0 p-0 list-none flex flex-col">
         {lista.map(k => (
-          <li key={k.id} className="px-4 py-3 flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">{dataBr(k.criado_em)}{k.campanha ? ` · ${k.campanha}` : ''} · {({ aberta: 'Aguardando resposta', aprovada: 'Aprovado', reprovada: 'Reprovado' } as Record<string, string>)[k.situacao] ?? 'Respondido'}</span>
-            <span className="text-body text-zinc-300 whitespace-pre-wrap">{k.mensagem}</span>
-            {k.resposta && <span className="text-body text-zinc-100 border-l-2 border-blue-500/60 pl-3 whitespace-pre-wrap">{k.resposta}</span>}
+          <li key={k.id} className={`px-6 py-4 flex flex-col gap-2 ${LINHA_LISTA}`}>
+            <span className={`text-[11px] tracking-[0.15em] uppercase font-semibold ${APOIO}`}>
+              {dataBr(k.criado_em)}{k.campanha ? ` · ${k.campanha}` : ''} · {({ aberta: 'Aguardando resposta', aprovada: 'Aprovado', reprovada: 'Reprovado' } as Record<string, string>)[k.situacao] ?? 'Respondido'}
+            </span>
+            <span className={`text-[14px] leading-relaxed whitespace-pre-wrap ${TEXTO}`}>{k.mensagem}</span>
+            {k.resposta && <span className={`text-[14px] leading-relaxed whitespace-pre-wrap border-l-2 border-[#0056B3] pl-4 ${APOIO}`}>{k.resposta}</span>}
           </li>
         ))}
       </ul>

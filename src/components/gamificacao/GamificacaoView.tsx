@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Construction, Settings } from 'lucide-react';
 import { usePermissoes } from '../../lib/permissoes';
-import { ABAS_GAMIFICACAO, GamificacaoAba, podeVerGamificacao } from '../../lib/gamificacao';
+import { ABAS_GAMIFICACAO, EVENTO_ABRIR_RESGATE, GamificacaoAba, haResgateParaAbrir, podeVerGamificacao } from '../../lib/gamificacao';
 import ParticipantesAba from './ParticipantesAba';
 import KanbanPeriodosAba from './KanbanPeriodosAba';
 import PremiosResgatesAba from './PremiosResgatesAba';
@@ -12,6 +12,7 @@ import AdministrarLpAba from './AdministrarLpAba';
 import PainelAba from './PainelAba';
 import AuditoriaAba from './AuditoriaAba';
 import ValorPontoAba from './ValorPontoAba';
+import ResgatesConfigAba from './ResgatesConfigAba';
 
 // Telas do menu Gamificação. Cada aba tem título e descrição; as que ainda não
 // foram construídas mostram o aviso "Em construção". Etapa 2: Participantes;
@@ -20,11 +21,17 @@ import ValorPontoAba from './ValorPontoAba';
 // etapa 6: Painel e Auditoria. Notificações ficou para depois (decisão do usuário).
 
 // Abas de configuração: ficam no menu da engrenagem, à direita da barra.
-const ABAS_CONFIG: GamificacaoAba[] = ['valor_ponto', 'kanban_periodos', 'visibilidade', 'notificacoes'];
+const ABAS_CONFIG: GamificacaoAba[] = ['valor_ponto', 'kanban_periodos', 'visibilidade', 'resgates', 'notificacoes'];
 
 export default function GamificacaoView() {
   const permissoes = usePermissoes();
-  const [aba, setAba] = useState<GamificacaoAba>('painel');
+  // Vindo de uma notificação de resgate: abre direto em Prêmios e resgates.
+  const [aba, setAba] = useState<GamificacaoAba>(() => (haResgateParaAbrir() ? 'premios' : 'painel'));
+  useEffect(() => {
+    const irParaPremios = () => setAba('premios');
+    window.addEventListener(EVENTO_ABRIR_RESGATE, irParaPremios);
+    return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, irParaPremios);
+  }, []);
   const [configAberto, setConfigAberto] = useState(false);
   const configRef = useRef<HTMLDivElement | null>(null);
 
@@ -127,6 +134,8 @@ export default function GamificacaoView() {
             <RankingsAba />
           ) : atual.id === 'premios' ? (
             <PremiosResgatesAba />
+          ) : atual.id === 'resgates' ? (
+            <ResgatesConfigAba />
           ) : atual.id === 'valor_ponto' ? (
             <ValorPontoAba />
           ) : (

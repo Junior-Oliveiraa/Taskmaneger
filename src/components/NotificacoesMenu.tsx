@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell, Clock, Star, Archive, CalendarClock, UserPlus, MessageSquare, Eye, Check,
-  RefreshCw, AtSign, ArrowRight, AlertTriangle,
+  RefreshCw, AtSign, ArrowRight, AlertTriangle, Gift,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { Task, AppNotification } from '../types';
+import { solicitarAberturaResgate } from '../lib/gamificacao';
 
 const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60';
 const EASE = 'duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]';
@@ -31,6 +32,7 @@ const ICONE: Partial<Record<AppNotification['type'], typeof Bell>> = {
   predecessor_done: Check,
   predecessor_late: CalendarClock,
   chat_mention: AtSign,
+  gam_resgate: Gift,
 };
 
 /** Notificações do usuário ainda não arquivadas, e quantas não lidas. */
@@ -86,8 +88,11 @@ export function ListaNotificacoes({ lista, tasks, onSelectTask, className = '' }
           <li key={n.id} className="flex items-start gap-1 px-2 py-1 hover:bg-[#161619] focus-within:bg-[#161619] transition-colors">
             <button
               type="button"
-              onClick={() => { if (task) onSelectTask(task); }}
-              disabled={!task}
+              onClick={() => {
+                if (n.type === 'gam_resgate' && n.targetId) solicitarAberturaResgate(n.targetId);
+                else if (task) onSelectTask(task);
+              }}
+              disabled={!task && !(n.type === 'gam_resgate' && n.targetId)}
               className={`flex-1 min-w-0 flex items-start gap-3 text-left rounded-md px-2 py-2 disabled:cursor-default ${FOCO}`}
             >
               <span className={`relative mt-0.5 size-7 shrink-0 inline-flex items-center justify-center rounded-lg border ${

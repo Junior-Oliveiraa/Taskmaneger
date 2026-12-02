@@ -40,6 +40,7 @@ import { USERS } from './lib/users';
 import { startVersionWatcher } from './lib/versionCheck';
 import { usePermissoes, Modulo, MODULOS_COMERCIAL } from './lib/permissoes';
 import { solicitarAberturaTitulo } from './lib/siengeHelpers';
+import { EVENTO_ABRIR_RESGATE } from './lib/gamificacao';
 import { telaInicial, useHistoricoInbox } from './lib/historicoInbox';
 
 import Sidebar from './components/Sidebar';
@@ -1179,6 +1180,14 @@ export default function App() {
     window.addEventListener('keydown', handleGlobalShortcuts);
     return () => window.removeEventListener('keydown', handleGlobalShortcuts);
   }, []);
+
+  // Notificação de resgate (Programa de Parceiros): leva para a Gamificação, que
+  // abre o resgate na aba Prêmios e resgates.
+  useEffect(() => {
+    const abrirResgate = () => { if (podeVerTela('gamificacao')) setActiveView('gamificacao'); };
+    window.addEventListener(EVENTO_ABRIR_RESGATE, abrirResgate);
+    return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, abrirResgate);
+  });
 
   // Update selectedTask details live when the database copies alter.
   // Briefings are NOT in the list fetch — preserve them from the previous state.
