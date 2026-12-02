@@ -24,6 +24,14 @@ const ABAS: { id: Aba; label: string }[] = [
 
 const CHAVE_ABA = 'orbit.redeSocial.aba';
 const CHAVE_MODO = 'orbit.redeSocial.modoCalendario';
+const CHAVE_PERIODO = 'orbit.redeSocial.periodoProducao';
+
+type PeriodoProducao = 'semana' | 'mes' | 'todos';
+const PERIODOS: { id: PeriodoProducao; label: string }[] = [
+  { id: 'semana', label: 'Semana' },
+  { id: 'mes', label: 'Mês' },
+  { id: 'todos', label: 'Todos' },
+];
 
 const lerLocal = <T extends string>(chave: string, validos: readonly T[], padrao: T): T => {
   try {
@@ -56,6 +64,7 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
   const [modo, setModoState] = useState<ModoCalendario>(() => lerLocal(CHAVE_MODO, ['semana', 'mes'] as const, 'semana'));
   const [semana, setSemana] = useState<Date>(() => inicioSemana(new Date()));
   const [mes, setMes] = useState<Date>(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [periodo, setPeriodoState] = useState<PeriodoProducao>(() => lerLocal(CHAVE_PERIODO, ['semana', 'mes', 'todos'] as const, 'semana'));
   const [filtroProjeto, setFiltroProjeto] = useState('');
   const [filtroCanal, setFiltroCanal] = useState('');
 
@@ -69,12 +78,24 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
     }
   };
 
+  const setPeriodo = (p: PeriodoProducao) => {
+    setPeriodoState(p);
+    gravarLocal(CHAVE_PERIODO, p);
+    if (p === 'mes') {
+      const meio = somaDias(semana, 3);
+      setMes(new Date(meio.getFullYear(), meio.getMonth(), 1));
+    }
+  };
+
   const hoje = isoDia(new Date());
   const semanaAtual = inicioSemana(new Date());
   const semIni = isoDia(semana);
   const semFim = isoDia(somaDias(semana, 6));
   const ehSemanaAtual = semIni === isoDia(semanaAtual);
-  const naVisaoMes = aba === 'calendario' && modo === 'mes';
+  const producaoMes = aba === 'producao' && periodo === 'mes';
+  const producaoTodos = aba === 'producao' && periodo === 'todos';
+  const naVisaoMes = (aba === 'calendario' && modo === 'mes') || producaoMes;
+  const ehMesAtual = mes.getMonth() === new Date().getMonth() && mes.getFullYear() === new Date().getFullYear();
 
   // ── Posts ──────────────────────────────────────────────────────────────
   const porId = useMemo(() => new Map(tasks.map(t => [t.id, t])), [tasks]);
@@ -86,20 +107,26 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
 
   // Intervalo que aparece com prévia: só ele busca as peças no banco.
   const [rIni, rFim] = useMemo(() => {
+    // Produção do mês: só os dias do mês, sem as pontas das semanas vizinhas.
+    if (producaoMes) {
+      return [isoDia(mes), isoDia(new Date(mes.getFullYear(), mes.getMonth() + 1, 0))];
+    }
     if (naVisaoMes) {
       const ini = inicioSemana(mes);
       const fim = somaDias(inicioSemana(new Date(mes.getFullYear(), mes.getMonth() + 1, 0)), 6);
       return [isoDia(ini), isoDia(fim)];
     }
     return [semIni, semFim];
-  }, [naVisaoMes, mes, semIni, semFim]);
+  }, [producaoMes, naVisaoMes, mes, semIni, semFim]);
 
+  const periodoAtual = producaoMes ? ehMesAtual : ehSemanaAtual;
   const naTela = useMemo(() => filtrados.filter(t => {
     if (aba === 'semanas') return false;
+    if (producaoTodos) return true;
     if (t.dueDate && t.dueDate >= rIni && t.dueDate <= rFim) return true;
-    // A produção da semana atual também carrega o que ficou para trás.
-    return aba === 'producao' && ehSemanaAtual && etapaDoPost(t) !== 'concluido' && (!t.dueDate || t.dueDate < semIni);
-  }), [filtrados, aba, rIni, rFim, ehSemanaAtual, semIni]);
+    // A produção da semana/mês atual também carrega o que ficou para trás.
+    return aba === 'producao' && periodoAtual && etapaDoPost(t) !== 'concluido' && (!t.dueDate || t.dueDate < rIni);
+  }), [filtrados, aba, producaoTodos, rIni, rFim, periodoAtual]);
 
   const idsFontes = useMemo(() => idsDasFontes(naTela), [naTela]);
   const { data: fontes } = useQuery({
@@ -217,6 +244,7 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
 
   // ── Navegação de período ───────────────────────────────────────────────
   const mover = (dir: -1 | 1) => {
+    if (producaoTodos) return;
     if (naVisaoMes) setMes(m => new Date(m.getFullYear(), m.getMonth() + dir, 1));
     else setSemana(s => somaDias(s, dir * 7));
   };
@@ -238,13 +266,16 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const titulo = aba === 'producao' ? 'Produção da semana' : aba === 'semanas' ? 'Semanas' : 'Calendário de postagens';
-  const subtitulo = naVisaoMes
-    ? `${nomeMes(mes.getMonth()).replace(/^./, c => c.toUpperCase())} de ${mes.getFullYear()}`
-    : `Semana ${numeroSemana(semana)} · ${rotuloIntervalo(semana)}`;
-  const naHoje = naVisaoMes
-    ? mes.getMonth() === new Date().getMonth() && mes.getFullYear() === new Date().getFullYear()
-    : ehSemanaAtual;
+  const titulo = aba === 'producao'
+    ? (periodo === 'semana' ? 'Produção da semana' : periodo === 'mes' ? 'Produção do mês' : 'Produção')
+    : aba === 'semanas' ? 'Semanas' : 'Calendário de postagens';
+  const subtitulo = producaoTodos
+    ? 'Todos os posts, de qualquer data'
+    : naVisaoMes
+      ? `${nomeMes(mes.getMonth()).replace(/^./, c => c.toUpperCase())} de ${mes.getFullYear()}`
+      : `Semana ${numeroSemana(semana)} · ${rotuloIntervalo(semana)}`;
+  const naHoje = naVisaoMes ? ehMesAtual : ehSemanaAtual;
+  const vazioProducao = periodo === 'semana' ? 'Nenhum post nesta semana' : periodo === 'mes' ? 'Nenhum post neste mês' : 'Nenhum post ainda';
 
   const campo = 'h-8 rounded-md border border-zinc-800 bg-zinc-900/40 hover:border-zinc-700 text-body text-zinc-200 px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 transition-colors';
 
@@ -291,7 +322,23 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
             </div>
           )}
 
-          {aba !== 'semanas' && (
+          {aba === 'producao' && (
+            <div className="flex p-0.5 rounded-md bg-zinc-900/60 border border-zinc-800/60" role="group" aria-label="Período da produção">
+              {PERIODOS.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={periodo === p.id}
+                  onClick={() => setPeriodo(p.id)}
+                  className={`h-7 px-3 rounded text-body font-medium transition-colors ${periodo === p.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {aba !== 'semanas' && !producaoTodos && (
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => mover(-1)} aria-label={naVisaoMes ? 'Mês anterior' : 'Semana anterior'} title="Anterior (←)" className={`${campo} w-8 px-0 flex items-center justify-center`}>
                 <ChevronLeft size={14} aria-hidden="true" />
@@ -329,7 +376,7 @@ export default function RedeSocialView({ tasks, projects, onSelectTask, onUpdate
         </div>
       </div>
 
-      {aba === 'producao' && <ProducaoTab posts={postsNaTela} pessoa={pessoa} acoes={acoes} />}
+      {aba === 'producao' && <ProducaoTab posts={postsNaTela} pessoa={pessoa} acoes={acoes} vazioTitulo={vazioProducao} />}
 
       {aba === 'semanas' && (
         <SemanasTab

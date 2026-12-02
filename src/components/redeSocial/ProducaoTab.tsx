@@ -7,6 +7,8 @@ interface Props {
   posts: PostView[];
   pessoa: (id?: string) => Pessoa | undefined;
   acoes: AcoesPost;
+  /** Texto do estado vazio, conforme o período escolhido. */
+  vazioTitulo?: string;
 }
 
 export function rotuloAgenda(p: PostView): { texto: string; cor: string } {
@@ -43,7 +45,7 @@ function CardProducao({ post, pessoa, acoes }: { post: PostView; pessoa: Props['
   );
 }
 
-export default function ProducaoTab({ posts, pessoa, acoes }: Props) {
+export default function ProducaoTab({ posts, pessoa, acoes, vazioTitulo = 'Nenhum post nesta semana' }: Props) {
   const porEtapa = (e: Etapa) => posts.filter(p => p.etapa === e);
   const total = posts.length;
   const concluidos = porEtapa('concluido').length;
@@ -53,7 +55,7 @@ export default function ProducaoTab({ posts, pessoa, acoes }: Props) {
     return (
       <div className="view-pad">
         <Vazio
-          titulo="Nenhum post nesta semana"
+          titulo={vazioTitulo}
           texto="Os posts são tarefas com a etiqueta Social Media. A data de publicação é o prazo da tarefa."
           acao={acoes.podeEditar && (
             <button type="button" onClick={() => acoes.novoPost()} className="mt-2 h-9 px-4 rounded-md bg-zinc-100 text-zinc-900 text-caption font-semibold hover:bg-white transition-colors">
