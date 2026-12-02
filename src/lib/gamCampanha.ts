@@ -11,7 +11,8 @@ export type Saldo = 'ambos' | 'ranking' | 'troca';
 export type Janela = 'semana' | 'mes' | 'campanha';
 
 export interface Meta { etapa: EtapaId; quantidade: number; janela: Janela; bonus: number; saldo: Saldo }
-export interface PremioPos { tipo: Tipo; posicao: number; premio_id: string }
+/** Prêmio de uma posição: um prêmio do catálogo (premio_id) ou uma quantidade de pontos de troca. */
+export interface PremioPos { tipo: Tipo; posicao: number; premio_id: string | null; pontos?: number | null }
 
 export type SecaoId = 'info' | 'publico' | 'empreendimentos' | 'regras' | 'regulamento';
 export type Nivel = 'ok' | 'bloqueio' | 'recomendado';
@@ -122,7 +123,7 @@ export function avaliarCampanha(e: EntradaProntidao): Prontidao {
   }
   const pps = e.premiosPos.filter(p => e.classificacoes.includes(p.tipo));
   add('regras', pps.length > 0, { nivel: 'recomendado', titulo: 'Nenhum prêmio por posição.', detalhe: 'O ranking da campanha não premia ninguém.', acao: 'Adicionar' });
-  add('regras', pps.every(p => !!p.premio_id), { nivel: 'bloqueio', titulo: 'Posição sem prêmio.', detalhe: 'Escolha o prêmio de cada posição ou remova a posição.', acao: 'Escolher' });
+  add('regras', pps.every(p => !!p.premio_id || (p.pontos ?? 0) > 0), { nivel: 'bloqueio', titulo: 'Posição sem prêmio.', detalhe: 'Escolha o prêmio (ou os pontos) de cada posição ou remova a posição.', acao: 'Escolher' });
 
   const reg = e.regulamento?.trim() ?? '';
   add('regulamento', reg.length >= REGULAMENTO_MIN, {

@@ -50,6 +50,9 @@ const ETAPAS = Object.keys(ETAPA_LABEL) as EtapaId[];
 const SALDO_LABEL: Record<Saldo, string> = { ambos: 'Ranking e troca', ranking: 'Só ranking', troca: 'Só troca' };
 const JANELA_LABEL: Record<Janela, string> = { semana: 'na semana', mes: 'no mês', campanha: 'na campanha' };
 const ETAPA_PLURAL: Record<EtapaId, string> = { visita: 'visitas', em_analise: 'propostas', venda: 'vendas' };
+/** Opções especiais da lista de prêmio por posição. */
+const PREMIO_PONTOS = '__pontos';
+const PREMIO_NOVO = '__novo';
 
 const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataCurta = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
@@ -118,6 +121,10 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   }));
   const [metas, setMetas] = useState<Meta[]>([]);
   const [premiosPos, setPremiosPos] = useState<PremioPos[]>([]);
+  /** Cadastro rápido de prêmio pela posição. */
+  const [novoPremio, setNovoPremio] = useState<{ tipo: Tipo; posicao: number; nome: string; valor: number; foto: Blob | null; previa: string } | null>(null);
+  const [erroNovo, setErroNovo] = useState('');
+  const [salvandoNovo, setSalvandoNovo] = useState(false);
   const [pontosEmp, setPontosEmp] = useState<PontosEmp[]>([]);
   /** Empreendimentos com pontos já gravados. Em campanha ativa, só os sem pontos podem ser preenchidos (uma vez). */
   const [pontosGravados, setPontosGravados] = useState<Set<string>>(new Set());
@@ -130,6 +137,8 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const [premios, setPremios] = useState<{ id: string; nome: string; valor_reais: number; ativo: boolean }[]>([]);
   /** R$ por ponto (gam_config): converte o bônus das metas em reais. */
   const [valorPonto, setValorPonto] = useState(0.25);
+  /** Custo em R$ de um prêmio de posição: valor do catálogo ou pontos × valor do ponto. */
+  const custoPos = (p: PremioPos) => (p.pontos ? p.pontos * valorPonto : premios.find(x => x.id === p.premio_id)?.valor_reais ?? 0);
 
   const [capa, setCapa] = useState<Blob | null>(null);
   const [previa, setPrevia] = useState(campanha?.capa_url ?? '');
@@ -149,7 +158,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
         supabase.from('gam_premios').select('id, nome, valor_reais, ativo').in('forma', ['campanha', 'ambos']).order('ordem'),
         supabase.from('gam_config').select('valor_ponto').eq('id', 'default').maybeSingle(),
         campanha ? supabase.from('gam_campanha_metas').select('etapa, quantidade, janela, bonus, saldo').eq('campanha_id', campanha.id) : Promise.resolve({ data: [], error: null }),
-        campanha ? supabase.from('gam_campanha_premios').select('tipo, posicao, premio_id').eq('campanha_id', campanha.id).order('posicao') : Promise.resolve({ data: [], error: null }),
+        campanha ? supabase.from('gam_campanha_premios').select('tipo, posicao, premio_id, pontos').eq('campanha_id', campanha.id).order('posicao') : Promise.resolve({ data: [], error: null }),
         campanha ? supabase.from('gam_campanha_pontos').select('project_id, visita, proposta, venda, valor_meta').eq('campanha_id', campanha.id) : Promise.resolve({ data: [], error: null }),
       ]);
       const e = [emp, im, pr, et, mt, pp, pe].find(r => r.error)?.error;
@@ -185,11 +194,10 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const saldoMeta = useMemo(() => {
     const total = empsDaCampanha.reduce((t, e) => t + (pontosEmp.find(x => x.project_id === e.id)?.valor_meta ?? 0), 0);
     const ptsMetas = metas.reduce((t, m) => t + (m.bonus || 0), 0);
-    const premiosV = premiosPos.filter(p => c.classificacoes.includes(p.tipo))
-      .reduce((t, p) => t + (premios.find(x => x.id === p.premio_id)?.valor_reais ?? 0), 0);
+    const premiosV = premiosPos.filter(p => c.classificacoes.includes(p.tipo)).reduce((t, p) => t + custoPos(p), 0);
     const metasV = ptsMetas * valorPonto;
     return { total, ptsMetas, metas: metasV, premios: premiosV, saldo: total - metasV - premiosV };
-  }, [empsDaCampanha, pontosEmp, metas, premiosPos, premios, c.classificacoes, valorPonto]);
+  }, [empsDaCampanha, pontosEmp, metas, premiosPos, premios, c.classificacoes, valorPonto]); // eslint-disable-line react-hooks/exhaustive-deps
   const prontidao = useMemo(() => avaliarCampanha({ ...c, capa_url: previa || null, metas, premiosPos, etapas, saldoMeta }),
     [c, previa, metas, premiosPos, etapas, saldoMeta]);
   const desprop = useMemo(() => new Set(metasDesproporcionais(metas).map(([menor]) => menor)), [metas]);
@@ -231,7 +239,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     if (c.empreendimentos && c.empreendimentos.length === 0) { setErro('Escolha os empreendimentos ou marque "Todos".'); setAberta('empreendimentos'); return null; }
     if (metas.some(m => !(m.quantidade > 0) || !(m.bonus > 0))) { setErro('Cada meta precisa de quantidade e bônus maiores que zero.'); setAberta('regras'); return null; }
     const pps = premiosPos.filter(p => c.classificacoes.includes(p.tipo));
-    if (pps.some(p => !p.premio_id)) { setErro('Escolha o prêmio de cada posição.'); setAberta('regras'); return null; }
+    if (pps.some(p => !p.premio_id && !((p.pontos ?? 0) > 0))) { setErro('Escolha o prêmio (ou os pontos) de cada posição.'); setAberta('regras'); return null; }
 
     setSalvando(true);
     let capa_url = c.capa_url;
@@ -276,7 +284,10 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     }
     if (!premiosTravados) {
       passos.push(() => supabase.from('gam_campanha_premios').delete().eq('campanha_id', id!));
-      if (pps.length) passos.push(() => supabase.from('gam_campanha_premios').insert(pps.map(p => ({ ...p, campanha_id: id }))));
+      if (pps.length) passos.push(() => supabase.from('gam_campanha_premios').insert(pps.map(p => ({
+        tipo: p.tipo, posicao: p.posicao, campanha_id: id,
+        premio_id: p.pontos ? null : p.premio_id, pontos: p.pontos ? p.pontos : null,
+      }))));
     }
     for (const p of passos) {
       const { error } = await p();
@@ -315,7 +326,30 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const imobsFiltradas = imobs.filter(i => !buscaImob || i.nome.toLowerCase().includes(buscaImob.toLowerCase()));
   const pendSecao = (s: SecaoId) => prontidao.pendencias.filter(p => p.secao === s);
   const fase = campanha ? FASE[campanha.fase_campanha]?.texto : 'Rascunho';
-  const custo = (t: Tipo) => premiosPos.filter(p => p.tipo === t).reduce((s, p) => s + (premios.find(x => x.id === p.premio_id)?.valor_reais ?? 0), 0);
+  const custo = (t: Tipo) => premiosPos.filter(p => p.tipo === t).reduce((s, p) => s + custoPos(p), 0);
+  const mudarPos = (t: Tipo, posicao: number, mudanca: Partial<PremioPos>) =>
+    setPremiosPos(ls => ls.map(x => (x.tipo === t && x.posicao === posicao ? { ...x, ...mudanca } : x)));
+
+  /** Cadastra um prêmio "Só campanha" pelo editor e já o escolhe na posição. */
+  async function cadastrarPremio() {
+    const n = novoPremio!;
+    if (!n.nome.trim() || !(n.valor > 0) || !n.foto) { setErroNovo('Informe nome, valor e foto do prêmio.'); return; }
+    setErroNovo('');
+    setSalvandoNovo(true);
+    const caminho = `premios/${crypto.randomUUID()}.${n.foto.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    const up = await supabase.storage.from('gam-premios').upload(caminho, n.foto, { contentType: n.foto.type, cacheControl: '31536000' });
+    if (up.error) { setErroNovo(`Não foi possível enviar a foto: ${up.error.message}`); setSalvandoNovo(false); return; }
+    const foto_url = supabase.storage.from('gam-premios').getPublicUrl(caminho).data.publicUrl;
+    const r = await supabase.from('gam_premios')
+      .insert({ nome: n.nome.trim(), valor_reais: n.valor, foto_url, forma: 'campanha', ativo: true, ordem: premios.length + 1 })
+      .select('id, nome, valor_reais, ativo').single();
+    setSalvandoNovo(false);
+    if (r.error) { setErroNovo(r.error.message); return; }
+    const novo = r.data as { id: string; nome: string; valor_reais: number; ativo: boolean };
+    setPremios(ls => [...ls, novo]);
+    mudarPos(n.tipo, n.posicao, { premio_id: novo.id, pontos: null });
+    setNovoPremio(null);
+  }
 
   const pontosDe = (id: string) => pontosEmp.find(x => x.project_id === id) ?? null;
   const mudarPontos = (id: string, mudanca: Partial<Omit<PontosEmp, 'project_id'>>) => setPontosEmp(ls => {
@@ -588,9 +622,11 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
 
       <div className="flex flex-col gap-4 border-t border-zinc-900 pt-5">
         <h3 className="text-heading font-semibold text-zinc-100">Prêmios por posição</h3>
-        <p className="text-caption text-zinc-400">Não consomem pontos. Ao publicar os ganhadores, entram em Resgates para aprovar e entregar. Na classificação de imobiliárias, quem recebe é o dono.</p>
+        <p className="text-caption text-zinc-400">
+          Um prêmio do catálogo (ou cadastre um novo aqui) ou pontos de troca para o ganhador. Não consomem pontos do ganhador. Ao publicar os ganhadores,
+          o prêmio entra em Resgates para aprovar e entregar e os pontos caem no saldo de troca. Na classificação de imobiliárias, quem recebe é o dono.
+        </p>
         {saldoBox}
-        {premios.length === 0 && <p className="text-body text-zinc-500">Cadastre prêmios com forma "Só campanha" ou "Troca e campanha" em Prêmios e resgates.</p>}
         {c.classificacoes.map(t => {
           const lista = premiosPos.filter(p => p.tipo === t).sort((a, b) => a.posicao - b.posicao);
           return (
@@ -602,16 +638,68 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
               {lista.map(p => (
                 <div key={p.posicao} className="flex flex-wrap items-center gap-2">
                   <span className="w-10 text-body text-zinc-400 tabular-nums">{p.posicao}º</span>
-                  <Lista className="min-w-[240px]" disabled={premiosTravados} valor={p.premio_id} ariaLabel={`Prêmio do ${p.posicao}º lugar`} placeholder="Prêmio…"
-                    onChange={premio_id => setPremiosPos(ls => ls.map(x => (x.tipo === t && x.posicao === p.posicao ? { ...x, premio_id } : x)))}
-                    opcoes={premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` }))} />
+                  <Lista className="min-w-[240px]" disabled={premiosTravados} valor={p.pontos != null ? PREMIO_PONTOS : (p.premio_id ?? '')}
+                    ariaLabel={`Prêmio do ${p.posicao}º lugar`} placeholder="Prêmio…"
+                    onChange={v => {
+                      if (v === PREMIO_NOVO) { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', valor: 0, foto: null, previa: '' }); }
+                      else if (v === PREMIO_PONTOS) mudarPos(t, p.posicao, { premio_id: null, pontos: p.pontos ?? 100 });
+                      else mudarPos(t, p.posicao, { premio_id: v, pontos: null });
+                    }}
+                    opcoes={[
+                      ...premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` })),
+                      { value: PREMIO_PONTOS, label: 'Pontos para o ganhador' },
+                      { value: PREMIO_NOVO, label: 'Cadastrar novo prêmio…' },
+                    ]} />
+                  {p.pontos != null && (
+                    <>
+                      <CampoNumero className="w-28" min={1} step={10} disabled={premiosTravados} aria-label={`Pontos do ${p.posicao}º lugar`}
+                        valor={String(p.pontos)} onValor={v => mudarPos(t, p.posicao, { pontos: Math.max(1, Math.floor(Number(v) || 1)) })} />
+                      <span className="text-caption text-zinc-500 tabular-nums">pts de troca = {reais(p.pontos * valorPonto)}</span>
+                    </>
+                  )}
                   {!premiosTravados && p.posicao === lista.length && (
                     <button type="button" className={REMOVER} onClick={() => setPremiosPos(ls => ls.filter(x => !(x.tipo === t && x.posicao === p.posicao)))} aria-label="Remover posição"><Trash size={14} /></button>
                   )}
                 </div>
               ))}
-              {!premiosTravados && premios.length > 0 && (
-                <button type="button" className={ADICIONAR} onClick={() => setPremiosPos(ls => [...ls, { tipo: t, posicao: lista.length + 1, premio_id: '' }])}>
+              {novoPremio && novoPremio.tipo === t && (
+                <div className={`${CAIXA} p-3 flex flex-col gap-3`}>
+                  <span className="text-body font-medium text-zinc-200">Novo prêmio para o {novoPremio.posicao}º lugar</span>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="flex flex-col gap-1.5 flex-[1_1_200px]">
+                      <span className="text-caption text-zinc-400">Nome</span>
+                      <input className={CAMPO} value={novoPremio.nome} onChange={e => setNovoPremio({ ...novoPremio, nome: e.target.value })} placeholder="Ex.: Viagem para Maragogi" />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-caption text-zinc-400">Valor (R$)</span>
+                      <CampoNumero className="w-36" min={0} step={50} valor={novoPremio.valor ? String(novoPremio.valor) : ''} placeholder="0"
+                        onValor={v => setNovoPremio({ ...novoPremio, valor: Math.max(0, Number(v) || 0) })} />
+                    </label>
+                    <label className={`${BOTAO} cursor-pointer`}>
+                      {novoPremio.previa ? <img src={novoPremio.previa} alt="" className="size-5 rounded object-cover" /> : <ImagePlus size={14} aria-hidden />}
+                      {novoPremio.foto ? 'Trocar foto' : 'Foto'}
+                      <input type="file" accept="image/*" className="sr-only" onChange={async e => {
+                        const arq = e.target.files?.[0]; e.target.value = '';
+                        if (!arq) return;
+                        try {
+                          const foto = await reduzirImagem(arq, 1200);
+                          setNovoPremio(n => n && ({ ...n, foto, previa: URL.createObjectURL(foto) }));
+                        } catch { setErroNovo('Não foi possível ler esta imagem.'); }
+                      }} />
+                    </label>
+                  </div>
+                  {erroNovo && <p className="text-caption text-red-300">{erroNovo}</p>}
+                  <p className="text-caption text-zinc-500">Entra no catálogo como "Só campanha". Fica em Prêmios e resgates para editar depois.</p>
+                  <div className="flex gap-2">
+                    <button type="button" className={BOTAO_PRIMARIO} onClick={cadastrarPremio} disabled={salvandoNovo}>
+                      {salvandoNovo && <Loader2 size={14} className="animate-spin" aria-hidden />} Cadastrar e usar
+                    </button>
+                    <button type="button" className={BOTAO} onClick={() => setNovoPremio(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )}
+              {!premiosTravados && (
+                <button type="button" className={ADICIONAR} onClick={() => setPremiosPos(ls => [...ls, { tipo: t, posicao: lista.length + 1, premio_id: null, pontos: null }])}>
                   <Plus size={14} /> {lista.length + 1}º lugar
                 </button>
               )}

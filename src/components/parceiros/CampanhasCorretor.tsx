@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Loader2, Medal } from 'lucide-react';
+import { ArrowLeft, Check, Coins, Loader2, Medal } from 'lucide-react';
 import { nomeProprio } from '../../lib/gamCorretor';
 import { supabaseParceiros as sb } from '../../lib/supabaseParceiros';
 import { BOTAO, BOTAO_PRIMARIO, CARD, Lista } from '../gamificacao/ui';
@@ -16,7 +16,8 @@ interface CampanhaC {
   classificacoes: Tipo[]; empreendimentos: string[] | null;
   pontos: { nome: string; visita: number; proposta: number; venda: number }[];
   metas: Meta[]; bonus_teto: number | null;
-  premios: { tipo: Tipo; posicao: number; nome: string; foto_url: string }[];
+  /** Prêmio do catálogo (com foto) ou em pontos (sem foto). */
+  premios: { tipo: Tipo; posicao: number; nome: string; foto_url: string | null; pontos?: number | null }[];
   minha_posicao: { tipo: Tipo; posicao: number; pontos: number } | null;
   posicao_imobiliaria: { posicao: number; pontos: number } | null;
   ganhadores: { tipo: Tipo; posicao: number; nome: string; premio: string; eu: boolean }[] | null;
@@ -182,7 +183,9 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
               {c.classificacoes.length > 1 && <p className="text-caption text-zinc-500">{TIPO[t]}</p>}
               {premiosDe(t).map(p => (
                 <div key={p.posicao} className="flex items-center gap-3">
-                  <img src={p.foto_url} alt="" className="h-12 w-12 rounded-lg object-cover bg-zinc-900" />
+                  {p.foto_url
+                    ? <img src={p.foto_url} alt="" className="h-12 w-12 rounded-lg object-cover bg-zinc-900" />
+                    : <span className="h-12 w-12 rounded-lg bg-zinc-900 border border-zinc-800 inline-flex items-center justify-center text-blue-300" aria-hidden><Coins size={18} /></span>}
                   <span className="text-body text-zinc-400 tabular-nums w-8">{p.posicao}º</span>
                   <span className="text-body text-zinc-100">{p.nome}</span>
                 </div>

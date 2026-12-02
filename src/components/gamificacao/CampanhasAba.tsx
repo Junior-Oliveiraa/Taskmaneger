@@ -21,7 +21,7 @@ import { Aviso as AvisoUi, BOTAO, BOTAO_PRIMARIO, CARD, CARTAO, FOCO, formaChevr
 export { FASE };
 
 interface Linha { posicao: number; nome: string; imobiliaria: string | null; pontos: number; vendas: number; propostas: number }
-interface Ganhador { tipo: Tipo; posicao: number; pontos: number; participante_id: string | null; gam_premios: { nome: string } | null; gam_participantes: { nome: string } | null; gam_imobiliarias: { nome: string } | null }
+interface Ganhador { tipo: Tipo; posicao: number; pontos: number; pontos_premio: number | null; participante_id: string | null; gam_premios: { nome: string } | null; gam_participantes: { nome: string } | null; gam_imobiliarias: { nome: string } | null }
 interface Contestacao {
   id: string; mensagem: string; resposta: string | null; situacao: 'aberta' | 'respondida' | 'aprovada' | 'reprovada'; criado_em: string;
   campanha_id: string | null; gam_participantes: { nome: string } | null; gam_campanhas: { nome: string } | null;
@@ -154,7 +154,7 @@ export default function CampanhasAba() {
       const ids = rascunhos.map(x => x.id);
       const [mt, pp, pts] = await Promise.all([
         supabase.from('gam_campanha_metas').select('campanha_id, etapa, quantidade, janela, bonus, saldo').in('campanha_id', ids),
-        supabase.from('gam_campanha_premios').select('campanha_id, tipo, posicao, premio_id').in('campanha_id', ids),
+        supabase.from('gam_campanha_premios').select('campanha_id, tipo, posicao, premio_id, pontos').in('campanha_id', ids),
         supabase.from('gam_campanha_pontos').select('campanha_id, visita, proposta, venda').in('campanha_id', ids),
       ]);
       const de = <T,>(rows: any[] | null, id: string) => ((rows ?? []) as any[]).filter(r => r.campanha_id === id) as T[];
@@ -480,7 +480,7 @@ function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onE
     (async () => {
       const [g, a] = await Promise.all([
         supabase.from('gam_campanha_ganhadores')
-          .select('tipo, posicao, pontos, participante_id, gam_premios(nome), gam_participantes(nome), gam_imobiliarias(nome)')
+          .select('tipo, posicao, pontos, pontos_premio, participante_id, gam_premios(nome), gam_participantes(nome), gam_imobiliarias(nome)')
           .eq('campanha_id', c.id).order('tipo').order('posicao'),
         supabase.from('gam_campanha_aceites').select('participante_id', { count: 'exact', head: true }).eq('campanha_id', c.id),
       ]);
@@ -560,7 +560,7 @@ function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onE
                     {g.tipo === 'imobiliarias' && <span className="text-caption text-zinc-500"> · recebe: {g.gam_participantes?.nome ?? 'sem dono no CV (entregar manualmente)'}</span>}
                   </td>
                   <td className="py-1.5 pr-4 text-right tabular-nums text-zinc-300">{Number(g.pontos).toLocaleString('pt-BR')} pts</td>
-                  <td className="py-1.5 text-zinc-300">{g.gam_premios?.nome}</td>
+                  <td className="py-1.5 text-zinc-300">{g.gam_premios?.nome ?? (g.pontos_premio ? `${g.pontos_premio.toLocaleString('pt-BR')} pontos de troca` : '')}</td>
                 </tr>
               ))}
             </tbody>
