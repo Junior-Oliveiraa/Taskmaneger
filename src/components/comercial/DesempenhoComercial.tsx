@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Briefcase, Building2, ChevronRight, Clock3, Landmark, Minus, RefreshCw, Store, UserRound, X } from 'lucide-react';
 import {
   CANAIS, Contagem, FINANCIAMENTOS, financiamentoDe, CvDados, CvReserva, ValorTabela, VendaOrbit, valoresDeTabela, Desfecho, FiltrosPainel, Kpis, Painel, Periodo, SituacaoEstoque, SITUACOES_ESTOQUE, ValorParado,
-  PrecoOrbit, calcularPainel, fetchCvComercial, hojeBrasilia, nomeCurto, nomeCurtoEmpreendimento, precosDasUnidades, unidadesForaDoOrbit,
+  PrecoOrbit, UnidadeOrbit, VendaOrbitDetalhe, calcularPainel, fetchCvComercial, hojeBrasilia, incluirEmpreendimentosOrbit, nomeCurto, nomeCurtoEmpreendimento, precosDasUnidades, unidadesForaDoOrbit,
 } from '../../lib/cvComercial';
 import { FotosEstoque, MesVso, calcularVsoMensal, fetchFotosEstoque, mediaVso, mesesEntre } from '../../lib/cvVso';
 import FiltroLista from './FiltroLista';
@@ -1353,6 +1353,27 @@ export default function DesempenhoComercial() {
       return [{ projeto, unidade: u.unidade, valor: Number(u.valorTabela) || 0 }];
     });
   }, [tabelaVendas, versoes, projetos]);
+  // Empreendimentos que só o Orbit alimenta (sem cadastro no CV) entram pela Tabela de Vendas.
+  // Os de terceiros não são da incorporadora e ficam de fora.
+  const dados = useMemo<CvDados | undefined>(() => {
+    if (!data) return data;
+    const proprios = new Map((projetos ?? []).filter(p => !p.terceiros).map(p => [p.id, p.name]));
+    const principal = new Map((versoes ?? []).filter(v => v.principal).map(v => [v.projectId, v.id]));
+    const unidades: UnidadeOrbit[] = (tabelaVendas ?? []).flatMap(u => {
+      const projeto = proprios.get(u.projectId);
+      const p = principal.get(u.projectId);
+      if (!projeto || (p && u.versaoId !== p)) return [];
+      return [{ projeto, unidade: u.unidade, situacao: u.situacao }];
+    });
+    const vendas: VendaOrbitDetalhe[] = (siengeVendas ?? []).flatMap(v => {
+      const projeto = proprios.get(v.projectId);
+      return projeto ? [{
+        projeto, unidade: v.unidade, valor: v.valorCongelado, dataVenda: v.dataVenda,
+        dataDistrato: v.dataDistrato, motivoDistrato: v.motivoDistrato, situacaoOrigem: v.situacaoOrigem,
+      }] : [];
+    });
+    return incluirEmpreendimentosOrbit(data, unidades, vendas);
+  }, [data, projetos, versoes, tabelaVendas, siengeVendas]);
 
   return (
     <div className="flex flex-col h-full bg-[#08080a]">
@@ -1375,7 +1396,7 @@ export default function DesempenhoComercial() {
               </button>
             }
           />
-        ) : !data || data.unidades.length === 0 ? (
+        ) : !dados || dados.unidades.length === 0 ? (
           <Estado
             icone={<Clock3 size={20} />}
             titulo="Aguardando a primeira sincronização"
@@ -1383,8 +1404,8 @@ export default function DesempenhoComercial() {
           />
         ) : (
           <div className="flex flex-col h-full">
-            <div className="view-pad-x pt-2.5 shrink-0"><AvisoSync dados={data} /></div>
-            <div className="flex-1 min-h-0"><PainelDesempenho dados={data} metas={metas ?? null} vendasOrbit={vendasOrbit} precosOrbit={precosOrbit} fotos={fotosEstoque ?? SEM_FOTOS} /></div>
+            <div className="view-pad-x pt-2.5 shrink-0"><AvisoSync dados={dados} /></div>
+            <div className="flex-1 min-h-0"><PainelDesempenho dados={dados} metas={metas ?? null} vendasOrbit={vendasOrbit} precosOrbit={precosOrbit} fotos={fotosEstoque ?? SEM_FOTOS} /></div>
           </div>
         )}
       </div>

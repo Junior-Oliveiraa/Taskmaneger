@@ -440,6 +440,96 @@ export function precosDasUnidades(unidades: CvUnidade[], orbit: PrecoOrbit[]): M
   return out;
 }
 
+// ── Empreendimentos só do Orbit ──────────────────────────────────────────────
+
+/** Unidade da versão principal da Tabela de Vendas do Orbit, com a situação. */
+export interface UnidadeOrbit {
+  projeto: string;
+  unidade: string;
+  /** Situação do Orbit: vendida, disponivel, reservado, permuta, bloqueada. */
+  situacao: string;
+}
+
+/** Venda congelada pelo Orbit, com a data do distrato quando houve. */
+export interface VendaOrbitDetalhe {
+  projeto: string;
+  unidade: string;
+  valor: number;
+  dataVenda: string;
+  dataDistrato: string | null;
+  motivoDistrato?: string | null;
+  /** 'permuta' não é venda e fica de fora. */
+  situacaoOrigem?: string | null;
+}
+
+const SITUACAO_DO_ORBIT: Record<string, { situacao: string; motivo_bloqueio?: string }> = {
+  disponivel: { situacao: 'disponível' },
+  reservado: { situacao: 'reservada' },
+  vendida: { situacao: 'vendida' },
+  permuta: { situacao: 'bloqueada', motivo_bloqueio: 'Permutante' },
+  bloqueada: { situacao: 'bloqueada' },
+};
+
+/**
+ * Soma ao que veio do CV os empreendimentos que só o Orbit alimenta. O estoque
+ * sai da Tabela de Vendas e as vendas, dos congelamentos do Orbit (canal "Não
+ * classificado", sem corretor nem perfil do cliente). Empreendimento que o CV
+ * já tem (pelo nome curto) segue só com o CV. Ids negativos não colidem com o CV.
+ */
+export function incluirEmpreendimentosOrbit(cv: CvDados, unidades: UnidadeOrbit[], vendas: VendaOrbitDetalhe[]): CvDados {
+  const doCv = new Set(cv.unidades.map(u => nomeCurtoEmpreendimento(u.empreendimento).nome));
+  const projetos = [...new Set(unidades.map(u => u.projeto))]
+    .filter(p => !doCv.has(nomeCurtoEmpreendimento(p).nome))
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (!projetos.length) return cv;
+
+  const novasUnidades: CvUnidade[] = [];
+  const novasReservas: CvReserva[] = [];
+  let seqUnidade = 0;
+  let seqReserva = 0;
+  projetos.forEach((projeto, i) => {
+    const idempreendimento = -(i + 1);
+    const idPorUnidade = new Map<string, number>();
+    unidades.filter(u => u.projeto === projeto).forEach(u => {
+      const idunidade = -(++seqUnidade);
+      idPorUnidade.set(normUnidade(u.unidade), idunidade);
+      const s = SITUACAO_DO_ORBIT[u.situacao] ?? { situacao: u.situacao };
+      novasUnidades.push({ idunidade, idempreendimento, empreendimento: projeto, unidade: u.unidade, situacao: s.situacao, motivo_bloqueio: s.motivo_bloqueio ?? null });
+    });
+    vendas.filter(v => v.projeto === projeto && v.situacaoOrigem !== 'permuta').forEach(v => {
+      const data = v.dataVenda.slice(0, 10);
+      novasReservas.push({
+        idreserva: -(++seqReserva),
+        idempreendimento,
+        empreendimento: projeto,
+        idunidade: idPorUnidade.get(normUnidade(v.unidade)) ?? null,
+        unidade: v.unidade,
+        bloco: null,
+        situacao: v.dataDistrato ? 'Distrato' : 'Vendida',
+        data_cad: data,
+        data_venda: data,
+        data_cancelamento: null,
+        data_distrato: v.dataDistrato ? v.dataDistrato.slice(0, 10) : null,
+        valor_contrato: Number(v.valor) || 0,
+        area_privativa: null,
+        imobiliaria: null,
+        corretor: null,
+        valor_tabela_cv: null,
+        canal: 'Não classificado',
+        midia: null,
+        motivo_cancelamento: null,
+        motivo_distrato: textoComum(v.motivoDistrato ?? null),
+        tipo_pessoa: null,
+        faixa_etaria: null,
+        sexo: null,
+        estado_civil: null,
+        cidade: null,
+      });
+    });
+  });
+  return { ...cv, unidades: [...cv.unidades, ...novasUnidades], reservas: [...cv.reservas, ...novasReservas] };
+}
+
 /**
  * Unidades do CV que ficam fora do painel: o empreendimento tem tabela no Orbit,
  * mas a unidade não está nela (garagens, cadastros avulsos do CV). Empreendimento
