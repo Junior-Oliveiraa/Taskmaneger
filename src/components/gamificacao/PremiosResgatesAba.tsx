@@ -40,7 +40,7 @@ interface Resgate {
 }
 interface Painel { valor_ponto: number | null; soma_valores: number; soma_pontos: number; pontos_em_aberto: number }
 
-const FORMA_LABEL: Record<Forma, string> = { troca: 'Troca por pontos', campanha: 'Só campanha', ambos: 'Troca e campanha' };
+const FORMA_LABEL: Record<Forma, string> = { troca: 'Troca por pontos', campanha: 'Só prêmio (sem troca)', ambos: 'Troca e prêmio' };
 const SITUACAO: Record<Situacao, { texto: string; cls: string }> = {
   pedido: { texto: 'Novo pedido', cls: 'text-amber-400' },
   aprovado: { texto: 'Aprovado', cls: 'text-blue-400' },
@@ -188,7 +188,7 @@ export default function PremiosResgatesAba() {
                   <p className="text-body font-medium text-zinc-100">{p.nome}</p>
                   <p className="text-caption text-zinc-500">{FORMA_LABEL[p.forma]}{p.mostrar_valor_lp ? ' · valor estimado na LP' : ''}</p>
                   <p className="mt-2 text-heading font-semibold text-blue-300 tabular-nums">
-                    {p.pontos != null ? `${p.pontos.toLocaleString('pt-BR')} pts` : 'Só campanha'}
+                    {p.pontos != null ? `${p.pontos.toLocaleString('pt-BR')} pts` : 'Só prêmio'}
                   </p>
                   <p className="text-caption text-zinc-400 tabular-nums">{reais(p.valor_reais)}{p.pontos ? ` · ${reais(p.valor_reais / p.pontos, 4)} por ponto` : ''}</p>
                   {podeEditar && (
@@ -492,11 +492,11 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
           <div className="flex flex-col gap-1">
             <span className="text-caption text-zinc-500">Pontos para resgatar</span>
             <span className={`${campo} flex items-center tabular-nums text-zinc-300`} aria-live="polite">
-              {p.forma === 'campanha' ? 'Só campanha: sem troca'
+              {p.forma === 'campanha' ? 'Sem troca: só prêmio de campanha'
                 : valorPonto ? Math.max(1, Math.ceil(Number(p.valor_reais) / valorPonto - 0.000001)).toLocaleString('pt-BR') : '—'}
             </span>
             <span className="text-caption text-zinc-500">
-              Calculado: valor ÷ {valorPonto ? reais(valorPonto) : 'valor do ponto'} por ponto.
+              {p.forma === 'troca' ? 'Calculado' : p.forma === 'campanha' ? 'Fica disponível para premiar posições do ranking das campanhas. Calculado' : 'Também premia posições do ranking das campanhas. Calculado'}: valor ÷ {valorPonto ? reais(valorPonto) : 'valor do ponto'} por ponto.
             </span>
           </div>
           <label className="flex flex-col gap-1">

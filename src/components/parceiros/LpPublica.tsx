@@ -233,11 +233,9 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
               <div className="mt-12 grid grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4 gap-4 @3xl:gap-6">
                 {dados.premios.map(p => (
                   <div key={p.id} className={`bg-white border ${LINHA} flex flex-col group`}>
-                    {/* Foto inteira, sem corte: se a proporção não for quadrada,
-                        a sobra é preenchida pela própria foto desfocada. */}
+                    {/* A foto preenche o quadro, como na loja do painel. */}
                     <div className="relative aspect-square overflow-hidden bg-[#E5E7EB]">
-                      <img src={p.foto_url} alt="" aria-hidden loading="lazy" className="absolute inset-0 h-full w-full object-cover scale-125 blur-2xl opacity-80" />
-                      <img src={p.foto_url} alt="" loading="lazy" className="relative h-full w-full object-contain transition-transform duration-700 group-hover:scale-105" />
+                      <img src={p.foto_url} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     </div>
                     <div className="px-4 pt-4 pb-5 @3xl:px-6 @3xl:pt-5 @3xl:pb-6">
                       <p className={`m-0 ${DISPLAY} text-[17px] @3xl:text-[20px] ${TEXTO}`}>{p.nome}</p>

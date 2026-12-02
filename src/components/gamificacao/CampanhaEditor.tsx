@@ -122,7 +122,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const [metas, setMetas] = useState<Meta[]>([]);
   const [premiosPos, setPremiosPos] = useState<PremioPos[]>([]);
   /** Cadastro rápido de prêmio pela posição. */
-  const [novoPremio, setNovoPremio] = useState<{ tipo: Tipo; posicao: number; nome: string; valor: number; foto: Blob | null; previa: string } | null>(null);
+  const [novoPremio, setNovoPremio] = useState<{ tipo: Tipo; posicao: number; nome: string; descricao: string; valor: number; foto: Blob | null; previa: string } | null>(null);
   const [erroNovo, setErroNovo] = useState('');
   const [salvandoNovo, setSalvandoNovo] = useState(false);
   const [pontosEmp, setPontosEmp] = useState<PontosEmp[]>([]);
@@ -330,10 +330,10 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
   const mudarPos = (t: Tipo, posicao: number, mudanca: Partial<PremioPos>) =>
     setPremiosPos(ls => ls.map(x => (x.tipo === t && x.posicao === posicao ? { ...x, ...mudanca } : x)));
 
-  /** Cadastra um prêmio "Só campanha" pelo editor e já o escolhe na posição. */
+  /** Cadastra um prêmio "Só prêmio" (sem troca) pelo editor e já o escolhe na posição. */
   async function cadastrarPremio() {
     const n = novoPremio!;
-    if (!n.nome.trim() || !(n.valor > 0) || !n.foto) { setErroNovo('Informe nome, valor e foto do prêmio.'); return; }
+    if (!n.nome.trim() || !n.descricao.trim() || !(n.valor > 0) || !n.foto) { setErroNovo('Informe nome, descrição, valor e foto do prêmio.'); return; }
     setErroNovo('');
     setSalvandoNovo(true);
     const caminho = `premios/${crypto.randomUUID()}.${n.foto.type === 'image/webp' ? 'webp' : 'jpg'}`;
@@ -341,7 +341,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     if (up.error) { setErroNovo(`Não foi possível enviar a foto: ${up.error.message}`); setSalvandoNovo(false); return; }
     const foto_url = supabase.storage.from('gam-premios').getPublicUrl(caminho).data.publicUrl;
     const r = await supabase.from('gam_premios')
-      .insert({ nome: n.nome.trim(), valor_reais: n.valor, foto_url, forma: 'campanha', ativo: true, ordem: premios.length + 1 })
+      .insert({ nome: n.nome.trim(), descricao: n.descricao.trim(), valor_reais: n.valor, foto_url, forma: 'campanha', ativo: true, ordem: premios.length + 1 })
       .select('id, nome, valor_reais, ativo').single();
     setSalvandoNovo(false);
     if (r.error) { setErroNovo(r.error.message); return; }
@@ -394,7 +394,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
         <span className={`tabular-nums font-medium ${saldoMeta.saldo < 0 ? 'text-red-300' : 'text-zinc-100'}`}>{reais(saldoMeta.saldo)}</span>
       </div>
       {saldoMeta.total <= 0 && <p className="text-red-300">Informe o valor da meta (ou use a calculadora) em cada empreendimento para poder premiar.</p>}
-      {saldoMeta.total > 0 && saldoMeta.saldo < 0 && <p className="text-red-300">Metas e prêmios passam do valor da meta. Reduza o bônus, troque os prêmios ou aumente o valor da meta.</p>}
+      {saldoMeta.total > 0 && saldoMeta.saldo < 0 && <p className="text-amber-300">Metas e prêmios passam do valor da meta. Reduza o bônus, troque os prêmios ou aumente o valor da meta.</p>}
     </div>
   );
   const metasFrequencia = (
@@ -641,7 +641,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
                   <Lista className="min-w-[240px]" disabled={premiosTravados} valor={p.pontos != null ? PREMIO_PONTOS : (p.premio_id ?? '')}
                     ariaLabel={`Prêmio do ${p.posicao}º lugar`} placeholder="Prêmio…"
                     onChange={v => {
-                      if (v === PREMIO_NOVO) { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', valor: 0, foto: null, previa: '' }); }
+                      if (v === PREMIO_NOVO) { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', descricao: '', valor: 0, foto: null, previa: '' }); }
                       else if (v === PREMIO_PONTOS) mudarPos(t, p.posicao, { premio_id: null, pontos: p.pontos ?? 100 });
                       else mudarPos(t, p.posicao, { premio_id: v, pontos: null });
                     }}
@@ -651,7 +651,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
                       ...premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` })),
                     ]} />
                   {!premiosTravados && !(novoPremio && novoPremio.tipo === t && novoPremio.posicao === p.posicao) && (
-                    <button type="button" className={BOTAO} onClick={() => { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', valor: 0, foto: null, previa: '' }); }}>
+                    <button type="button" className={BOTAO} onClick={() => { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', descricao: '', valor: 0, foto: null, previa: '' }); }}>
                       <Plus size={14} aria-hidden /> Novo prêmio
                     </button>
                   )}
@@ -693,8 +693,16 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
                       }} />
                     </label>
                   </div>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-caption text-zinc-400">Descrição (aparece para o corretor)</span>
+                    <textarea
+                      className="min-h-[72px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-body text-zinc-200 outline-none focus:border-zinc-600"
+                      value={novoPremio.descricao} onChange={e => setNovoPremio({ ...novoPremio, descricao: e.target.value })}
+                      placeholder="Ex.: 3 diárias para 2 pessoas com aéreo e café da manhã. Data a combinar até 6 meses após a campanha."
+                    />
+                  </label>
                   {erroNovo && <p className="text-caption text-red-300">{erroNovo}</p>}
-                  <p className="text-caption text-zinc-500">Entra no catálogo como "Só campanha". Fica em Prêmios e resgates para editar depois.</p>
+                  <p className="text-caption text-zinc-500">Entra no catálogo como "Só prêmio" (sem troca na loja). Fica em Prêmios e resgates para editar depois.</p>
                   <div className="flex gap-2">
                     <button type="button" className={BOTAO_PRIMARIO} onClick={cadastrarPremio} disabled={salvandoNovo}>
                       {salvandoNovo && <Loader2 size={14} className="animate-spin" aria-hidden />} Cadastrar e usar

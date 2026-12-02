@@ -116,7 +116,7 @@ export function avaliarCampanha(e: EntradaProntidao): Prontidao {
       nivel: 'bloqueio', titulo: 'Sem valor da meta.', detalhe: 'Metas e prêmios por posição saem do valor da meta de cada empreendimento.', acao: 'Informar valor',
     });
     add('regras', !premia || total <= 0 || saldo >= 0, {
-      nivel: 'bloqueio', titulo: 'Premiação acima do valor da meta.',
+      nivel: 'recomendado', titulo: 'Premiação acima do valor da meta.',
       detalhe: `Metas e prêmios somam ${(metas + premios).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}; o valor da meta é ${total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`,
       acao: 'Revisar',
     });
