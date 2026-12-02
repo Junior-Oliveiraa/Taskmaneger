@@ -154,13 +154,13 @@ function Mes({ mes, posts, onIrParaSemana }: { mes: Date; posts: PostView[]; onI
                     <span
                       key={p.task.id}
                       title={`${p.horario ? p.horario + ' · ' : ''}${p.task.title || 'Post sem título'} · ${etapaInfo(p.etapa).label}`}
-                      className="flex items-start gap-1.5 min-w-0 rounded-md bg-zinc-900/80 border border-zinc-800 pr-1.5 overflow-hidden"
+                      className="flex items-stretch gap-1.5 min-w-0 rounded-md bg-zinc-900/80 border border-zinc-800 pr-1.5 overflow-hidden"
                       style={{ borderLeft: `3px solid ${etapaInfo(p.etapa).cor}` }}
                     >
-                      <span className="shrink-0 w-6 h-6 bg-zinc-900 overflow-hidden">
-                        {p.imagem && <img src={p.imagem} alt="" loading="lazy" className="w-full h-full object-cover" />}
+                      <span className="relative shrink-0 w-7 min-h-[28px] bg-zinc-900 overflow-hidden">
+                        {p.imagem && <img src={p.imagem} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
                       </span>
-                      <span className="flex-1 min-w-0 py-1 text-caption leading-tight text-zinc-200 line-clamp-3 break-words">
+                      <span className="flex-1 min-w-0 self-center py-1 text-caption leading-tight text-zinc-200 line-clamp-3 break-words">
                         {p.task.title || 'Post sem título'}
                       </span>
                     </span>
