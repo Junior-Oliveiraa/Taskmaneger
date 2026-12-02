@@ -646,10 +646,15 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
                       else mudarPos(t, p.posicao, { premio_id: v, pontos: null });
                     }}
                     opcoes={[
-                      ...premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` })),
+                      { value: PREMIO_NOVO, label: '+ Cadastrar novo prêmio…' },
                       { value: PREMIO_PONTOS, label: 'Pontos para o ganhador' },
-                      { value: PREMIO_NOVO, label: 'Cadastrar novo prêmio…' },
+                      ...premios.map(pr => ({ value: pr.id, label: `${pr.nome}${pr.ativo ? '' : ' (inativo)'} · ${reais(pr.valor_reais)}` })),
                     ]} />
+                  {!premiosTravados && !(novoPremio && novoPremio.tipo === t && novoPremio.posicao === p.posicao) && (
+                    <button type="button" className={BOTAO} onClick={() => { setErroNovo(''); setNovoPremio({ tipo: t, posicao: p.posicao, nome: '', valor: 0, foto: null, previa: '' }); }}>
+                      <Plus size={14} aria-hidden /> Novo prêmio
+                    </button>
+                  )}
                   {p.pontos != null && (
                     <>
                       <CampoNumero className="w-28" min={1} step={10} disabled={premiosTravados} aria-label={`Pontos do ${p.posicao}º lugar`}
