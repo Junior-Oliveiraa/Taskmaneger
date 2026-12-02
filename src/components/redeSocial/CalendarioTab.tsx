@@ -149,19 +149,24 @@ function Mes({ mes, posts, onIrParaSemana }: { mes: Date; posts: PostView[]; onI
                 className={`min-h-[104px] flex flex-col gap-1.5 p-2 rounded-lg border ${dia === hoje ? 'border-zinc-600 bg-zinc-900/40' : 'border-zinc-900/80 bg-zinc-950/40'} ${foraDoMes ? 'opacity-40' : ''}`}
               >
                 <span className={`self-end text-caption font-semibold tabular-nums rounded-full px-1.5 ${dia === hoje ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-300'}`}>{d.getDate()}</span>
-                <div className="flex flex-wrap gap-1">
-                  {doDia.slice(0, 4).map(p => (
+                <div className="flex flex-col gap-1 min-w-0">
+                  {doDia.slice(0, 3).map(p => (
                     <span
                       key={p.task.id}
-                      title={`${p.horario ? p.horario + ' · ' : ''}${p.task.title} · ${etapaInfo(p.etapa).label}`}
-                      className="relative w-9 h-9 rounded-md overflow-hidden bg-zinc-900 border border-zinc-800"
+                      title={`${p.horario ? p.horario + ' · ' : ''}${p.task.title || 'Post sem título'} · ${etapaInfo(p.etapa).label}`}
+                      className="flex items-center gap-1.5 min-w-0 rounded-md bg-zinc-900/80 border border-zinc-800 pr-1.5 overflow-hidden"
+                      style={{ borderLeft: `3px solid ${etapaInfo(p.etapa).cor}` }}
                     >
-                      {p.imagem && <img src={p.imagem} alt="" loading="lazy" className="w-full h-full object-cover" />}
-                      <span className="absolute right-0.5 bottom-0.5 w-2 h-2 rounded-full ring-2 ring-zinc-950" style={{ background: etapaInfo(p.etapa).cor }} />
+                      <span className="shrink-0 w-6 h-6 bg-zinc-900 overflow-hidden">
+                        {p.imagem && <img src={p.imagem} alt="" loading="lazy" className="w-full h-full object-cover" />}
+                      </span>
+                      <span className="flex-1 min-w-0 text-caption leading-tight text-zinc-200 truncate">
+                        {p.task.title || 'Post sem título'}
+                      </span>
                     </span>
                   ))}
-                  {doDia.length > 4 && (
-                    <span className="w-9 h-9 rounded-md bg-zinc-900 border border-zinc-800 flex items-center justify-center text-caption font-semibold text-zinc-400">+{doDia.length - 4}</span>
+                  {doDia.length > 3 && (
+                    <span className="text-caption font-semibold text-zinc-400 px-1">+{doDia.length - 3} posts</span>
                   )}
                 </div>
               </div>
