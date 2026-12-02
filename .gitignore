@@ -9,3 +9,6 @@ coverage/
 .mcp.json
 public/version.json
 .vercel
+
+# Planilhas exportadas com nome de comprador (repositorio publico)
+assets/flow-tabela-vendas*.csv
