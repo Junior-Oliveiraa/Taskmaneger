@@ -77,6 +77,17 @@ const DIAS_LONGOS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'
 
 export const nomeMes = (m: number) => MESES[m];
 
+/**
+ * "SEM 01 | DEZ": a semana pertence ao mês da sua quinta-feira (onde cai a
+ * maior parte dos dias), e conta a partir da primeira semana desse mês.
+ */
+export function rotuloSemanaMes(inicio: Date): string {
+  const quinta = somaDias(inicioSemana(inicio), 3);
+  const n = Math.floor((quinta.getDate() - 1) / 7) + 1;
+  const mes = MESES_CURTOS[quinta.getMonth()].replace('.', '').toUpperCase();
+  return `SEM ${String(n).padStart(2, '0')} | ${mes}`;
+}
+
 /** "9 a 15 de novembro" ou "30 de nov. a 6 de dez." */
 export function rotuloIntervalo(inicio: Date): string {
   const fim = somaDias(inicio, 6);

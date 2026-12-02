@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import type { Task } from '../../types';
-import { ETAPAS, isoDia, numeroSemana, rotuloDia, rotuloDiaCurto, rotuloIntervalo } from '../../lib/redeSocial';
+import { ETAPAS, isoDia, rotuloSemanaMes, rotuloDia, rotuloDiaCurto, rotuloIntervalo } from '../../lib/redeSocial';
 import { AcoesPost, Avatar, Pessoa, PostView, Vazio } from './shared';
 
 interface Semana {
@@ -116,7 +116,7 @@ export default function SemanasTab(props: Props) {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-body font-semibold text-zinc-100">Semana {numeroSemana(s.inicio)}</span>
+                  <span className="text-body font-semibold text-zinc-100">{rotuloSemanaMes(s.inicio)}</span>
                   <span className={`text-caption font-semibold rounded-full px-2 py-0.5 ${atual ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-800/80 text-zinc-300'}`}>{tag}</span>
                 </div>
                 <span className="text-caption text-zinc-500">{rotuloIntervalo(s.inicio)}</span>
@@ -146,7 +146,7 @@ export default function SemanasTab(props: Props) {
         {/* O que fazer */}
         <section className="flex-[999_1_460px] min-w-0 flex flex-col gap-3 p-4 rounded-xl border border-zinc-800/60 bg-zinc-950/40">
           <header className="flex items-baseline justify-between gap-3">
-            <h2 className="text-body font-semibold text-zinc-100">O que fazer · Semana {numeroSemana(semanaSelecionada)}</h2>
+            <h2 className="text-body font-semibold text-zinc-100">O que fazer · {rotuloSemanaMes(semanaSelecionada)}</h2>
             <span className="text-caption text-zinc-500">{totalPendencias} {totalPendencias === 1 ? 'pendência' : 'pendências'}</span>
           </header>
 
