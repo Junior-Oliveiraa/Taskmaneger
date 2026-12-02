@@ -33,7 +33,7 @@ function MinimalSelect({ value, onChange, options, placeholder, disabled, classN
   const selectedOption = options.find((o: any) => o.value === value);
 
   return (
-    <div className={`relative ${className}`} ref={containerRef}>
+    <div className={`relative ${isOpen ? 'z-50' : ''} ${className}`} ref={containerRef}>
       <div 
         onClick={() => !disabled && setIsOpen(!isOpen)}
         className={`w-full flex items-center justify-between bg-zinc-900/40 hover:bg-zinc-800/60 border border-zinc-800/50 rounded-md px-3 py-2 text-xs text-zinc-300 transition-colors ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
@@ -568,7 +568,7 @@ export default function SocialMediaApproval({ task, allTasks, saveChange, curren
 
           {copySource === 'approved' ? (
             <>
-              <div className="mb-4 relative z-20">
+              <div className="mb-4 relative">
                 <MinimalSelect
                   value={approvalData.selectedCopyEditorId || ''}
                   onChange={(val: string) => handleCopySelect({ target: { value: val } } as any)}
@@ -611,7 +611,7 @@ export default function SocialMediaApproval({ task, allTasks, saveChange, curren
         {/* Actions */}
         {status === 'pending' || status === 'rejected' ? (
           <div className="flex flex-col gap-3 w-full mt-2">
-            <div className="relative z-10">
+            <div className="relative">
               <MinimalSelect
                 value={pendingApproverId}
                 onChange={(val: string) => setPendingApproverId(val)}
