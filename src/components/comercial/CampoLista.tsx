@@ -32,6 +32,7 @@ const TONS = {
 
 // O menu vai para o <body> com posição fixa: dentro do modal ele seria cortado
 // pelo contêiner com rolagem. Abre para cima quando falta espaço embaixo.
+// Fica acima dos modais (z-[100] a z-[200]), senão abre escondido atrás deles.
 export function usePosicao(ancora: React.RefObject<HTMLElement>, aberto: boolean, largura?: number, alturaMin = 220) {
   const [estilo, setEstilo] = useState<React.CSSProperties>({});
   useLayoutEffect(() => {
@@ -85,7 +86,7 @@ function Menu({ estilo, menuRef, listaId, children, topo }: {
     <div
       ref={menuRef}
       style={estilo}
-      className="z-[60] flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#141418] shadow-2xl shadow-black/60 ring-1 ring-black/40"
+      className="z-[300] flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#141418] shadow-2xl shadow-black/60 ring-1 ring-black/40"
     >
       {topo}
       <ul id={listaId} role="listbox" className="flex-1 min-h-0 overflow-y-auto scrollbar-minimal p-1">
