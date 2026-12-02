@@ -754,38 +754,30 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       {agrupada && (
         <Secao
           titulo="Colunas da tabela"
-          descricao="Empreendimento, unidade, valor, área e disponibilidade sempre aparecem. Abaixo, as demais colunas dos empreendimentos escolhidos — colunas com o mesmo nome em empreendimentos diferentes são uma só, e quem não tem a coluna mostra “—”. Para criar ou renomear uma coluna, use Colunas na tabela do empreendimento. Linha: aparece na tabela; Detalhe: só ao abrir a unidade; Oculta: não sai do banco."
+          descricao="Empreendimento, unidade, valor, área e disponibilidade sempre aparecem. As demais colunas seguem a Tabela Corretor de cada empreendimento: o que estiver como Linha lá aparece na linha desta tabela, Detalhe aparece ao abrir a unidade e Oculta não sai do banco. Colunas e regras com o mesmo nome são uma só; empreendimento que não a tem na linha mostra “—”. Para mudar, abra a Tabela Corretor do empreendimento."
         >
           {unificadas.length === 0 ? (
             <p className="text-[11px] text-zinc-600">Os empreendimentos escolhidos ainda não têm colunas além da área.</p>
           ) : (
             <div className="flex flex-col gap-1.5">
               {unificadas.map(c => {
-                const destino = destinoDe(c.id);
-                const donos = [...c.chaves.keys()].map(nomeProjeto);
+                // Destino da coluna em cada empreendimento, lido da LP dele.
+                const grupos: Record<DestinoColuna, string[]> = { linha: [], detalhe: [], oculta: [] };
+                for (const [pid, key] of c.chaves) {
+                  const lp = outrasLps.find(l => l.projectId === pid);
+                  const d: DestinoColuna = !lp || !lp.colunasVisiveis.includes(key) ? 'oculta' : lp.colunasLinha.includes(key) ? 'linha' : 'detalhe';
+                  grupos[d].push(nomeProjeto(pid));
+                }
                 return (
-                  <div key={c.id} className="flex items-center gap-2">
-                    <span className="flex-1 min-w-0 flex flex-col">
-                      <span className="text-[11px] text-zinc-300 truncate">{c.label}</span>
-                      <span className="text-[10px] text-zinc-600 truncate" title={donos.join(', ')}>
-                        {donos.length === membrosIds.length ? 'Todos os empreendimentos' : donos.join(', ')}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {DESTINOS.map(d => (
-                        <button
-                          key={d.valor}
-                          type="button"
-                          onClick={() => setDestinoColuna(c.id, d.valor)}
-                          aria-pressed={destino === d.valor}
-                          className={`px-2 py-1 text-[10px] font-bold rounded-md border transition-colors ${
-                            destino === d.valor ? d.ativo : 'text-zinc-600 bg-zinc-900/60 border-zinc-800 hover:text-zinc-400'
-                          }`}
-                        >
-                          {d.label}
-                        </button>
+                  <div key={c.id} className="flex items-start gap-2">
+                    <span className="w-32 shrink-0 text-[11px] text-zinc-300 truncate">{c.label}</span>
+                    <span className="flex-1 min-w-0 flex flex-col gap-0.5 text-[10px]">
+                      {DESTINOS.filter(d => grupos[d.valor].length > 0).map(d => (
+                        <span key={d.valor} className="text-zinc-500">
+                          <span className="font-bold text-zinc-400">{d.label}:</span> {grupos[d.valor].join(', ')}
+                        </span>
                       ))}
-                    </div>
+                    </span>
                   </div>
                 );
               })}

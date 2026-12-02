@@ -53,21 +53,36 @@ test('junta os empreendimentos na ordem do painel, com nome, área unificada e d
   assert.equal(g.membroDe.get('3')!.nome, 'Green Park');
 });
 
-test('colunas de mesmo nome viram uma só; quem não tem mostra vazio', () => {
+test('a linha segue a LP de cada empreendimento; colunas e regras de mesmo nome viram uma só', () => {
   assert.equal(normalizarRotulo('  Área   Privativa '), 'area privativa');
+  const sinal = (key: string): LpCorretorPublicColuna => ({ key, label: 'Sinal', tipo: 'moeda', sortOrder: 3 });
+  const a = membro('a', 'Alicante',
+    [{ key: 'vagas', label: 'Vagas', tipo: 'numero', sortOrder: 2 }, sinal('sinal')],
+    [un('1', '101', { vagas: 2, sinal: 50 })], config({ colunasLinha: ['vagas', 'regra:r1'] }));
+  a.regras = [{ id: 'r1', titulo: 'Valor do m²', sortOrder: 1 }];
+  a.unidades[0].calculados = { r1: 8000 };
+  const s = membro('s', 'Santé Nord',
+    [{ key: 'n_vagas', label: ' vagas ', tipo: 'numero', sortOrder: 1 }, sinal('entrada')],
+    [un('2', '201', { n_vagas: 1, entrada: 30 })], config({ colunasLinha: ['n_vagas', 'entrada'] }));
+  s.regras = [{ id: 'r2', titulo: 'valor do m²', sortOrder: 1 }];
+  s.unidades[0].calculados = { r2: 1300 };
   const data: LpCorretorPublicData = {
     ...membro('u', 'Uchôa', [], []), agrupada: true,
-    config: config({ colunasLinha: ['rotulo:vagas'] }),
-    membros: [
-      membro('a', 'Alicante', [{ key: 'vagas', label: 'Vagas', tipo: 'numero', sortOrder: 2 }], [un('1', '101', { vagas: 2 })]),
-      membro('s', 'Santé Nord', [{ key: 'n_vagas', label: ' vagas ', tipo: 'numero', sortOrder: 1 }], [un('2', '201', { n_vagas: 1 })]),
-      membro('g', 'Green Park', [], [un('3', 'L1')]),
-    ],
+    // O painel da agrupada não decide mais: só os empreendimentos.
+    config: config({ colunasLinha: ['rotulo:sinal'] }),
+    membros: [a, s, membro('g', 'Green Park', [], [un('3', 'Q1L1')])],
   };
   const g = montarTabelaAgrupada(data);
-  assert.deepEqual(g.entradasLinha.map(e => e.label), ['Área', 'Vagas', 'Disponibilidade']);
-  const vagas = g.entradasLinha[1];
+  assert.deepEqual(g.entradasLinha.map(e => e.label), ['Área', 'Valor do m²', 'Vagas', 'Sinal', 'Disponibilidade']);
+  const [, m2, vagas, sin] = g.entradasLinha;
   assert.deepEqual(g.unidades.map(u => vagas.read(u)), [2, 1, undefined]);
+  // Valor do m² é Linha só no Alicante: no Santé Nord (Detalhe) a linha fica vazia.
+  assert.deepEqual(g.unidades.map(u => m2.read(u)), [8000, undefined, undefined]);
+  assert.equal(m2.tipo, 'calculada');
+  // Sinal é Linha só no Santé Nord.
+  assert.deepEqual(g.unidades.map(u => sin.read(u)), [undefined, 30, undefined]);
+  // O detalhe da unidade continua com tudo que a LP do empreendimento libera.
+  assert.deepEqual(g.membroDe.get('2')!.entradas.map(e => e.label), [' vagas ', 'valor do m²', 'Sinal']);
 
   const unificadas = colunasUnificadas([
     { projectId: 'a', colunas: [{ key: 'area', label: 'Área', tipo: 'area', sortOrder: 1 }, { key: 'vagas', label: 'Vagas', tipo: 'numero', sortOrder: 2 }] },

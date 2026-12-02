@@ -1,11 +1,11 @@
 import { LpCorretorImovel, LpCorretorPlanta, LpCorretorPublicColuna, LpCorretorPublicData, LpCorretorPublicUnidade } from '../types';
 import { LP_SITUACAO_LABELS, LpColunaEntry, mergeLpColunas, valorNumerico } from './lpCorretor';
-import { colunaAreaDe, colunasUnificadas } from './tabelaAgrupada';
+import { colunaAreaDe, normalizarRotulo, ROTULO_PREFIX } from './tabelaAgrupada';
 
 // Tabela Corretor agrupada: a RPC entrega cada empreendimento reunido inteiro,
 // com a configuração da LP dele (ver migrations 20261201213610 e
 // 20261201215041). Aqui eles viram uma tabela só — Empreendimento / Un. /
-// Valor / Área / [colunas escolhidas no painel da agrupada] / Disponibilidade —
+// Valor / Área / [colunas marcadas como Linha na LP de cada um] / Disponibilidade —
 // sem perder o que é de cada um: as colunas, as plantas, o link de reserva e o
 // material que, na página própria do empreendimento, fica no topo.
 
@@ -43,6 +43,45 @@ export interface TabelaAgrupada {
 /** Mantido para quem já importava daqui. */
 export function colunaAreaDoMembro(colunas: LpCorretorPublicColuna[]): LpCorretorPublicColuna | null {
   return colunaAreaDe(colunas);
+}
+
+/**
+ * Colunas da linha da agrupada: seguem a LP de cada empreendimento (Oculta,
+ * Linha ou Detalhe). Entra na linha a coluna — ou regra de cálculo — marcada
+ * como Linha em pelo menos um deles; as de mesmo nome são uma só. Cada unidade
+ * mostra o valor só se o empreendimento dela marcou a coluna como Linha; nos
+ * outros casos fica "—" (e, se for Detalhe, o valor aparece ao abrir a unidade).
+ * A área tem coluna própria e fica de fora.
+ */
+function colunasDaLinha(membros: LpCorretorPublicData[], membroDe: Map<string, MembroLp>): LpColunaEntry[] {
+  const porRotulo = new Map<string, { id: string; label: string; tipo: LpColunaEntry['tipo']; leitores: Map<string, LpColunaEntry> }>();
+  for (const m of membros) {
+    const area = colunaAreaDe(m.colunas);
+    const naLinha = new Set<string>(m.config.colunasLinha || []);
+    for (const e of mergeLpColunas(m.colunas, m.regras)) {
+      if (area && e.id === area.key) continue;
+      const rotulo = normalizarRotulo(e.label);
+      if (!rotulo) continue;
+      const id = `${ROTULO_PREFIX}${rotulo}`;
+      let c = porRotulo.get(id);
+      if (!c) {
+        c = { id, label: e.label.trim(), tipo: e.tipo, leitores: new Map() };
+        porRotulo.set(id, c);
+      }
+      if (naLinha.has(e.id) && !c.leitores.has(m.projeto.id)) c.leitores.set(m.projeto.id, e);
+    }
+  }
+  return [...porRotulo.values()]
+    .filter(c => c.leitores.size > 0)
+    .map(c => ({
+      id: c.id,
+      label: c.label,
+      tipo: c.tipo,
+      read: (u: LpCorretorPublicUnidade) => {
+        const m = membroDe.get(u.id);
+        return m ? c.leitores.get(m.projectId)?.read(u) : undefined;
+      },
+    }));
 }
 
 export function montarTabelaAgrupada(data: LpCorretorPublicData): TabelaAgrupada {
@@ -90,22 +129,7 @@ export function montarTabelaAgrupada(data: LpCorretorPublicData): TabelaAgrupada
     unidades.push(...doMembro);
   }
 
-  // Colunas de mesmo nome em empreendimentos diferentes são uma só; cada
-  // unidade lê a key do próprio empreendimento, e quem não tem a coluna fica
-  // com "—". Só entram na linha as marcadas como Linha no painel da agrupada.
-  const naLinha = new Set(data.config.colunasLinha || []);
-  const extras: LpColunaEntry[] = colunasUnificadas((data.membros || []).map(m => ({ projectId: m.projeto.id, colunas: m.colunas })))
-    .filter(c => naLinha.has(c.id))
-    .map(c => ({
-      id: c.id,
-      label: c.label,
-      tipo: c.tipo as LpColunaEntry['tipo'],
-      read: (u: LpCorretorPublicUnidade) => {
-        const m = membroDe.get(u.id);
-        const key = m ? c.chaves.get(m.projectId) : undefined;
-        return key ? u.camposExtra[key] : undefined;
-      },
-    }));
+  const extras = colunasDaLinha(data.membros || [], membroDe);
 
   const entradaArea: LpColunaEntry = { id: AREA_KEY, label: 'Área', tipo: 'area', read: u => u.camposExtra[AREA_KEY] };
   const entradaDisponibilidade: LpColunaEntry = {
