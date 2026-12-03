@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRight, Building2, Footprints, KeyRound, Trophy, Wal
 import { supabase } from '../../lib/supabase';
 import { nomeProprio } from '../../lib/gamCorretor';
 import KpiCard, { LINK_KPI, BOTAO_KPI } from '../KpiCard';
-import type { GamificacaoAba } from '../../lib/gamificacao';
+import type { FocoGamificacao, GamificacaoAba } from '../../lib/gamificacao';
 import { Aviso, CARD, Carregando, FOCO, Vazio } from './ui';
 
 // Painel do menu Gamificação (etapa 6). Mesma estrutura do Início:
@@ -67,7 +67,7 @@ function Quadro({ titulo, acao, children }: { titulo: string; acao?: React.React
   );
 }
 
-export default function PainelAba({ onIr }: { onIr: (aba: GamificacaoAba) => void }) {
+export default function PainelAba({ onIr }: { onIr: (aba: GamificacaoAba, foco?: FocoGamificacao) => void }) {
   const [p, setP] = useState<Painel | null>(null);
   const [erro, setErro] = useState('');
 
@@ -83,11 +83,11 @@ export default function PainelAba({ onIr }: { onIr: (aba: GamificacaoAba) => voi
   const rotulos = p.semanas.map(s => ddmm(s.inicio));
   const etapasMes = p.mes.visitas + p.mes.propostas + p.mes.vendas;
   const pendencias = [
-    { qtd: p.pendencias, texto: 'etapas do kanban pendentes (corretor, cliente, empreendimento ou período)', aba: 'kanban_periodos' as GamificacaoAba },
-    { qtd: p.resgates.pedidos, texto: 'pedidos de resgate para aprovar', aba: 'premios' as GamificacaoAba },
-    { qtd: p.resgates.andamento - p.resgates.pedidos, texto: 'resgates aprovados aguardando entrega', aba: 'premios' as GamificacaoAba },
-    { qtd: p.contestacoes, texto: 'pedidos de revisão sem resposta', aba: 'campanhas' as GamificacaoAba },
-    { qtd: p.campanhas_acao, texto: 'campanhas para apurar ou publicar ganhadores', aba: 'campanhas' as GamificacaoAba },
+    { qtd: p.pendencias, texto: 'etapas do kanban pendentes (corretor, cliente, empreendimento ou período)', aba: 'kanban_periodos' as GamificacaoAba, foco: 'kanban_pendentes' as FocoGamificacao },
+    { qtd: p.resgates.pedidos, texto: 'pedidos de resgate para aprovar', aba: 'premios' as GamificacaoAba, foco: 'resgates_andamento' as FocoGamificacao },
+    { qtd: p.resgates.andamento - p.resgates.pedidos, texto: 'resgates aprovados aguardando entrega', aba: 'premios' as GamificacaoAba, foco: 'resgates_andamento' as FocoGamificacao },
+    { qtd: p.contestacoes, texto: 'pedidos de revisão sem resposta', aba: 'campanhas' as GamificacaoAba, foco: 'contestacoes' as FocoGamificacao },
+    { qtd: p.campanhas_acao, texto: 'campanhas para apurar ou publicar ganhadores', aba: 'campanhas' as GamificacaoAba, foco: 'campanhas_acao' as FocoGamificacao },
   ].filter(x => x.qtd > 0);
   const totalPend = pendencias.reduce((s, x) => s + x.qtd, 0);
 
@@ -99,7 +99,7 @@ export default function PainelAba({ onIr }: { onIr: (aba: GamificacaoAba) => voi
           titulo="Pendências"
           alerta={totalPend > 0}
           rodape={pendencias.length > 0
-            ? <button type="button" onClick={() => onIr(pendencias[0].aba)} className={BOTAO_KPI}>Resolver <ArrowRight size={14} aria-hidden /></button>
+            ? <button type="button" onClick={() => onIr(pendencias[0].aba, pendencias[0].foco)} className={BOTAO_KPI}>Resolver <ArrowRight size={14} aria-hidden /></button>
             : <span className="text-caption text-zinc-400">Nada aguardando a equipe</span>}
         >
           <span className={`text-metric font-semibold tabular-nums ${totalPend > 0 ? 'text-red-400' : 'text-zinc-50'}`}>{totalPend}</span>
@@ -156,7 +156,7 @@ export default function PainelAba({ onIr }: { onIr: (aba: GamificacaoAba) => voi
             <ul className="flex flex-col divide-y divide-zinc-900">
               {pendencias.map(x => (
                 <li key={x.texto}>
-                  <button type="button" onClick={() => onIr(x.aba)} className={`w-full flex items-center gap-3 px-4 min-h-11 py-2 text-left hover:bg-[#161619] transition-colors ${FOCO}`}>
+                  <button type="button" onClick={() => onIr(x.aba, x.foco)} className={`w-full flex items-center gap-3 px-4 min-h-11 py-2 text-left hover:bg-[#161619] transition-colors ${FOCO}`}>
                     <span className="w-8 text-body font-semibold text-zinc-100 tabular-nums">{n(x.qtd)}</span>
                     <span className="flex-1 text-body text-zinc-300">{x.texto}</span>
                     <ArrowRight size={14} className="text-zinc-500" aria-hidden />

@@ -49,6 +49,7 @@ const CAMPO: Record<string, string> = {
   no_cv: 'No CV', autoriza_nome_ranking: 'Autoriza nome', autoriza_foto_ranking: 'Autoriza foto', foto_path: 'Foto do corretor',
   peso: 'Peso', quantidade: 'Quantidade', janela: 'Janela', bonus: 'Bônus', saldo: 'Vai para', posicao: 'Posição',
   classificacoes: 'Classificações', empreendimentos: 'Empreendimentos', imobiliarias: 'Imobiliárias', bonus_teto: 'Teto de bônus',
+  mostrar_a_todos: 'Visível a todos',
   contestacao_dias: 'Dias de contestação', pesos_saldo: 'Extra vai para', etapa: 'Etapa', tipo: 'Tipo', perfil: 'Perfil',
   mensagem: 'Mensagem', email: 'E-mail', telefone: 'Telefone', creci: 'CRECI', cnpj: 'CNPJ', ordem: 'Ordem',
 };

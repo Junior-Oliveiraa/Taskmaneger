@@ -32,6 +32,8 @@ export interface Campanha {
   inicio: string;
   fim: string;
   classificacoes: Tipo[];
+  /** Aparece na área do corretor também para quem não está no público (só consulta). */
+  mostrar_a_todos: boolean;
   imobiliarias: string[] | null;
   empreendimentos: string[] | null;
   pesos_saldo: Saldo;
@@ -111,6 +113,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     inicio: campanha?.inicio ?? '',
     fim: campanha?.fim ?? '',
     classificacoes: campanha?.classificacoes ?? ['corretores'],
+    mostrar_a_todos: campanha?.mostrar_a_todos ?? false,
     imobiliarias: campanha?.imobiliarias ?? null,
     empreendimentos: campanha?.empreendimentos ?? null,
     pesos_saldo: campanha?.pesos_saldo ?? 'ambos',
@@ -250,7 +253,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
       capa_url = supabase.storage.from('gam-premios').getPublicUrl(caminho).data.publicUrl;
     }
 
-    const textos = { nome: c.nome.trim(), descricao: c.descricao?.trim() || null, capa_url, fim: c.fim, regulamento: c.regulamento?.trim() || null };
+    const textos = { nome: c.nome.trim(), descricao: c.descricao?.trim() || null, capa_url, fim: c.fim, regulamento: c.regulamento?.trim() || null, mostrar_a_todos: c.mostrar_a_todos };
     const regras = {
       inicio: c.inicio, classificacoes: c.classificacoes, imobiliarias: c.imobiliarias, empreendimentos: c.empreendimentos,
       bonus_teto: null,
@@ -362,6 +365,7 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
     info: [c.inicio && c.fim ? `${dataCurta(c.inicio)} a ${dataCurta(c.fim)}` : 'Sem período', previa ? 'com imagem de capa' : 'sem imagem de capa'].join(' · '),
     publico: c.classificacoes.length
       ? c.classificacoes.map(t => TIPO_LABEL[t]).join(', ') + (c.imobiliarias && c.classificacoes.some(t => t !== 'autonomos') ? ` · ${c.imobiliarias.length} imobiliária(s)` : '')
+        + (c.mostrar_a_todos ? ' · visível a todos' : '')
       : 'Ninguém',
     empreendimentos: c.empreendimentos === null ? 'Todos' : empsDaCampanha.map(e => e.nome).join(', ') || 'Nenhum',
     regras: pendSecao('regras').filter(p => p.nivel === 'bloqueio').map(p => p.titulo.replace(/\.$/, '')).join(' · ')
@@ -514,6 +518,15 @@ export default function CampanhaEditor({ campanha, secaoInicial, onVoltar, onSal
             )}
           </div>
         )}
+        {/* Não é regra: continua editável com a campanha ativa. */}
+        <div className="flex flex-col gap-1 pt-3 border-t border-zinc-900">
+          <label className={MARCA}>
+            <input type="checkbox" className={CHECK} checked={c.mostrar_a_todos}
+              onChange={e => setC({ ...c, mostrar_a_todos: e.target.checked })} />
+            Mostrar também para quem não participa
+          </label>
+          <p className="text-caption text-zinc-500 pl-6">Os demais corretores veem a campanha, as regras e a classificação, sem participar. Pode mudar a qualquer momento.</p>
+        </div>
       </div>
     ),
     empreendimentos: (

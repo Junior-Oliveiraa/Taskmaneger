@@ -268,10 +268,10 @@ export default function AdministrarLpAba() {
             </ListaItens>
           </Bloco>
 
-          <Bloco titulo="Produtos" descricao="Não indique o padrão de cada produto (MCMV, médio ou alto).">
+          <Bloco titulo="Empreendimentos" descricao="Cards da seção Empreendimentos da LP: foto, nome, situação, bairro, quartos, área e link. Não indique o padrão (MCMV, médio ou alto).">
             <Campo rotulo="Título" valor={c.produtos.titulo} onChange={v => set('produtos', { titulo: v })} />
             <Campo rotulo="Texto" valor={c.produtos.texto} onChange={v => set('produtos', { texto: v })} />
-            <ListaItens itens={c.produtos.itens} onChange={itens => set('produtos', { itens })} rotuloNovo="Produto"
+            <ListaItens itens={c.produtos.itens} onChange={itens => set('produtos', { itens })} rotuloNovo="Empreendimento"
               criar={() => ({ id: novoId('p'), nome: '', resumo: '', foto: null, botao: 'Conhecer', link: '', visivel: true })} titulo={p => p.nome}>
               {(p, up) => (
                 <>

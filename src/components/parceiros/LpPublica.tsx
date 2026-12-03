@@ -3,7 +3,7 @@ import { ArrowRight, BedDouble, ChevronDown, ChevronLeft, ChevronRight, MapPin, 
 import { LP_EMPRESA } from '../../lib/lpCorretorEmpresa';
 import { linkWhatsapp, mesclarLp, slideNoAr, type LpDados } from '../../lib/gamLp';
 import {
-  APOIO, BTN, BTN_AZUL, BTN_CONTORNO, BTN_CONTORNO_CLARO, BTN_PRETO, DISPLAY, FOCO, H2, LINHA, LINK_SUBLINHADO,
+  APOIO, BTN, BTN_AZUL, BTN_CONTORNO, BTN_CONTORNO_CLARO, BTN_PRETO, DISPLAY, FOCO, FONTE, H2, LINHA, LINK_SUBLINHADO,
   PRETO, ROTULO, SECAO, TEXTO, WRAP,
 } from './estiloLp';
 
@@ -77,7 +77,6 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   const vantagens = c.vantagens.itens.filter(v => v.visivel);
   const produtos = c.produtos.itens.filter(p => p.visivel);
   const faq = c.cadastro.faq.filter(f => f.visivel);
-  const totalExtrato = dados.etapas.reduce((s, e) => s + e.pontos, 0);
   // Foto da seção de vantagens: a primeira vantagem com imagem.
   const fotoVantagens = vantagens.find(v => v.imagem)?.imagem ?? null;
   const atual = slides[slide];
@@ -325,7 +324,7 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   const comFoto = vis('abertura') && slides.length > 0;
 
   return (
-    <div className={`@container bg-white ${TEXTO} font-['Inter_Variable',ui-sans-serif,sans-serif] antialiased ${previa ? '' : 'min-h-dvh'}`}>
+    <div className={`@container bg-white ${TEXTO} ${FONTE} ${previa ? '' : 'min-h-dvh'}`}>
       {/* ABERTURA: foto em tela cheia (o cabeçalho fica sempre; o restante segue a visibilidade do bloco) */}
       <section className={`relative ${PRETO} text-white overflow-hidden`} aria-labelledby={vis('abertura') ? 'abertura-titulo' : undefined}>
         {comFoto && (
@@ -335,6 +334,8 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
                 className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${i === slide ? 'opacity-100' : 'opacity-0'}`} />
             ))}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/50" />
+            {/* Legibilidade: escurece mais à esquerda, onde fica o texto. */}
+            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(90deg,rgba(0,0,0,.75)_0%,rgba(0,0,0,.45)_45%,rgba(0,0,0,.15)_75%,rgba(0,0,0,.35)_100%)]" />
           </div>
         )}
 
@@ -357,8 +358,8 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
 
           {vis('abertura') && (
             <div className="flex-1 flex flex-col justify-end pt-16 pb-10 @3xl:pb-14">
-              <div className="flex flex-wrap items-end justify-between gap-10">
-                <div className="flex-[1_1_520px] min-w-0 max-w-[760px]">
+              <div className="@4xl:grid @4xl:grid-cols-2 items-center gap-[64px]">
+                <div className="min-w-0 max-w-[760px]">
                   <p className="m-0 mb-4 text-[12px] tracking-[0.3em] uppercase text-white/80">Programa de Parceiros Uchôa</p>
                   <h1 id="abertura-titulo" className={`m-0 text-balance ${DISPLAY} font-normal text-[clamp(36px,4.6cqi,72px)] leading-[1.06]`}>{c.abertura.titulo}</h1>
                   {c.abertura.texto && <p className="mt-5 @3xl:mt-6 max-w-[560px] text-[17px] @3xl:text-[21px] font-light leading-[1.5] text-white/90">{c.abertura.texto}</p>}
@@ -373,26 +374,26 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
                   {c.abertura.nota && <p className="mt-4 text-[13px] font-light leading-normal text-white/70">{c.abertura.nota}</p>}
                 </div>
 
-                {dados.etapas.length > 0 && (
-                  <div className={`hidden @4xl:block w-[320px] shrink-0 bg-white ${TEXTO} p-6 shadow-xl`}>
-                    <div className="flex justify-between items-baseline">
-                      <p className="m-0 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]">Seu extrato</p>
-                      <p className={`m-0 text-[12px] font-light ${APOIO}`}>exemplo</p>
+                {/* Área do corretor no celular, inclinado, com brilho azul atrás, sombra de
+                    contato embaixo e dois balões de vidro por cima. */}
+                <div className="hidden @4xl:block relative w-[250px] justify-self-center -rotate-3">
+                  <div aria-hidden className="absolute inset-y-[10%] -inset-x-[20%] bg-[radial-gradient(closest-side,rgba(11,92,214,.45),transparent)] blur-[30px] z-0" />
+                  <div aria-hidden className="absolute left-[12%] right-[12%] bottom-[6px] h-[28px]bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,.55),transparent_70%)] blur-[6px] z-0" />
+                  <img src="/parceiros/celular-loja.png" width={603} height={1378}
+                    alt="Área do corretor no celular: pontos para trocar e loja de prêmios"
+                    className="relative z-10 block w-full h-auto select-none drop-shadow-[0_30px_40px_rgba(0,0,0,.45)]" />
+                  {[
+                    { pos: 'top-[22%] -left-[150px]', rotulo: 'Pontos', texto: 'Acompanhe em tempo real' },
+                    { pos: 'bottom-[16%] -right-[70px]', rotulo: 'Prêmios', texto: 'Troque direto no app' },
+                  ].map(b => (
+                    <div key={b.rotulo} aria-hidden
+                      className={`absolute ${b.pos} z-20 rotate-3 whitespace-nowrap rounded-[16px] border border-white/35 bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-[18px] backdrop-saturate-[1.8] px-[16px] py-[12px] text-white text-[12px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,.55),0_10px_30px_rgba(0,0,0,.35)]`}>
+                      <span className="block text-[10px] tracking-[0.18em] uppercase font-semibold text-white/75">{b.rotulo}</span>
+                      {b.texto}
                     </div>
-                    <div className="mt-4 flex flex-col gap-2.5 text-[13px]">
-                      {dados.etapas.map((e, i) => (
-                        <div key={e.etapa} className="flex justify-between">
-                          <span className={`font-light ${APOIO}`}>{ETAPA[e.etapa]?.nome ?? e.etapa}</span>
-                          <span className={`font-semibold tabular-nums ${i === dados.etapas.length - 1 ? 'text-[#0056B3]' : ''}`}>+{num(e.pontos)}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className={`mt-4 pt-4 border-t ${LINHA} flex justify-between items-baseline`}>
-                      <span className="text-[12px] tracking-[0.2em] uppercase font-semibold">Total</span>
-                      <span className={`${DISPLAY} text-[32px] font-semibold tabular-nums`}>{num(totalExtrato)} <span className={`text-[13px] font-light ${APOIO}`}>pts</span></span>
-                    </div>
-                  </div>
-                )}
+                  ))}
+                </div>
+
               </div>
 
               {comFoto && (atual?.titulo || (atual?.botao && atual?.link) || slides.length > 1) && (

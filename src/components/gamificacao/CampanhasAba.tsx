@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, House, Info, Loader2, Megaphone, Plus, RefreshCw, Trash, User, Users, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { nomeProprio } from '../../lib/gamCorretor';
@@ -11,7 +11,8 @@ import ConfirmModal from '../ConfirmModal';
 import CampanhaEditor, { Campanha, Tipo } from './CampanhaEditor';
 import ControleSegmentado from '../ControleSegmentado';
 import { TIPO_LABEL } from './RankingsAba';
-import { Aviso as AvisoUi, BOTAO, BOTAO_PRIMARIO, CARD, CARTAO, FOCO, formaChevron, PONTA_CHEVRON, Vazio } from './ui';
+import { Aviso as AvisoUi, BOTAO, BOTAO_PRIMARIO, CARD, CARTAO, FOCO, formaChevron, PONTA_CHEVRON, useDestaque, Vazio } from './ui';
+import type { FocoGamificacao } from '../../lib/gamificacao';
 
 // Aba Campanhas e regras do menu Gamificação (etapa 4b). Fases, bônus,
 // classificação e ganhadores são do banco; aqui só se cadastra, acompanha e
@@ -27,7 +28,25 @@ interface Contestacao {
   campanha_id: string | null; gam_participantes: { nome: string } | null; gam_campanhas: { nome: string } | null;
 }
 type Filtro = 'ativas' | 'apuracao' | 'rascunhos' | 'encerradas';
-type Tela = { modo: 'lista' } | { modo: 'editar'; id: string | null; secao?: SecaoId | null } | { modo: 'ver'; id: string };
+/** Onde a campanha aberta deve rolar e destacar (vindo de uma pendência). */
+type FocoDetalhe = 'acao' | 'contestacoes';
+type Tela = { modo: 'lista' } | { modo: 'editar'; id: string | null; secao?: SecaoId | null } | { modo: 'ver'; id: string; foco?: FocoDetalhe };
+
+/** Ação que a campanha espera da equipe na fase atual. */
+const ACAO_FASE: Record<string, string> = { apuracao: 'Publicar o resultado prévio', aguardando_publicacao: 'Publicar os ganhadores' };
+
+/** Pendências da campanha para a equipe resolver (faixa do cartão e contador do filtro). */
+function pendenciasCampanha(c: Campanha, contestacoesAbertas: number): string[] {
+  const p: string[] = [];
+  if (ACAO_FASE[c.fase_campanha]) p.push(ACAO_FASE[c.fase_campanha]);
+  if (contestacoesAbertas) p.push(contestacoesAbertas === 1 ? '1 contestação aguardando resposta' : `${contestacoesAbertas} contestações aguardando resposta`);
+  return p;
+}
+
+/** Onde resolver primeiro: com contestação aberta, os ganhadores só saem depois de respondê-las. */
+function focoDaCampanha(c: Campanha, contestacoesAbertas: number): FocoDetalhe {
+  return ACAO_FASE[c.fase_campanha] && !(c.fase_campanha === 'aguardando_publicacao' && contestacoesAbertas) ? 'acao' : 'contestacoes';
+}
 
 const FILTRO_FASES: Record<Filtro, string[]> = {
   ativas: ['agendada', 'ativa'],
@@ -60,9 +79,8 @@ function prazoDaFase(c: Campanha): { texto: string; alerta: boolean } | null {
     }
     case 'agendada': return { texto: `Começa ${emDias(diasAte(c.inicio))}`, alerta: false };
     case 'ativa': { const d = diasAte(c.fim); return { texto: `Termina ${emDias(d)}`, alerta: d <= 7 }; }
-    case 'apuracao': return { texto: 'Publique o resultado prévio', alerta: true };
+    // Apuração e publicação: a ação aparece na faixa de pendências do cartão.
     case 'contestacao': return c.contestacao_ate ? { texto: `Contestação até ${dataCurta(c.contestacao_ate)}`, alerta: false } : null;
-    case 'aguardando_publicacao': return { texto: 'Publique os ganhadores', alerta: true };
     case 'encerrada': return c.ganhadores_em ? { texto: `Ganhadores publicados em ${dataCurta(c.ganhadores_em)}`, alerta: false } : null;
     default: return null;
   }
@@ -121,7 +139,7 @@ function tempoDecorrido(c: Campanha): { pct: number; texto: string; cor: string;
   return { pct, texto, cor, alerta };
 }
 
-export default function CampanhasAba() {
+export default function CampanhasAba({ foco }: { foco?: FocoGamificacao | null }) {
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState('');
@@ -179,6 +197,36 @@ export default function CampanhasAba() {
     return n;
   }, [campanhas]);
 
+  const abertasDe = (id: string) => contestacoes.filter(k => k.campanha_id === id && k.situacao === 'aberta').length;
+  const filtroDe = (c: Campanha) => (Object.keys(FILTRO_FASES) as Filtro[]).find(f => FILTRO_FASES[f].includes(c.fase_campanha)) ?? 'ativas';
+  /** Campanhas com algo para a equipe resolver, por filtro (selo no filtro). */
+  const pendentesPorFiltro = useMemo(() => {
+    const n = { ativas: 0, apuracao: 0, rascunhos: 0, encerradas: 0 } as Record<Filtro, number>;
+    for (const c of campanhas) if (pendenciasCampanha(c, abertasDe(c.id)).length) n[filtroDe(c)]++;
+    return n;
+  }, [campanhas, contestacoes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Vindo de uma pendência do Painel: com uma campanha só, abre direto nela, no
+  // ponto a resolver; com várias, filtra e destaca a primeira da lista.
+  const focoAplicado = useRef(false);
+  const [destacarLista, setDestacarLista] = useState<'cartao' | 'extrato' | null>(null);
+  useEffect(() => {
+    if (carregando || !foco || focoAplicado.current) return;
+    focoAplicado.current = true;
+    if (foco !== 'campanhas_acao' && foco !== 'contestacoes') return;
+    const alvo = foco === 'campanhas_acao'
+      ? campanhas.filter(c => ACAO_FASE[c.fase_campanha])
+      : campanhas.filter(c => abertasDe(c.id) > 0);
+    const extrato = foco === 'contestacoes' && contestacoes.some(k => !k.campanha_id && k.situacao === 'aberta');
+    if (alvo.length === 1 && !extrato) {
+      setTela({ modo: 'ver', id: alvo[0].id, foco: foco === 'contestacoes' ? 'contestacoes' : focoDaCampanha(alvo[0], abertasDe(alvo[0].id)) });
+      return;
+    }
+    if (alvo.length) setFiltro(filtroDe(alvo[0]));
+    setDestacarLista(alvo.length ? 'cartao' : extrato ? 'extrato' : null);
+  }, [carregando]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refExtrato = useDestaque<HTMLDivElement>(destacarLista === 'extrato');
+
   async function confirmarExclusao() {
     const c = excluir!;
     setExcluir(null);
@@ -192,8 +240,8 @@ export default function CampanhasAba() {
   }
 
   const Aviso = <AvisoUi texto={aviso} onFechar={() => setAviso('')} />;
-  const abrir = (c: Campanha, secao?: SecaoId) =>
-    setTela(c.fase_campanha === 'rascunho' && podeEditar ? { modo: 'editar', id: c.id, secao } : { modo: 'ver', id: c.id });
+  const abrir = (c: Campanha, secao?: SecaoId, focoDet?: FocoDetalhe) =>
+    setTela(c.fase_campanha === 'rascunho' && podeEditar ? { modo: 'editar', id: c.id, secao } : { modo: 'ver', id: c.id, foco: focoDet });
 
   if (tela.modo === 'editar') {
     return (
@@ -221,6 +269,8 @@ export default function CampanhasAba() {
       <div className="flex flex-col gap-4">
         {Aviso}
         <Detalhe
+          key={c.id}
+          foco={tela.foco}
           campanha={c}
           nomeEmp={nomeEmp}
           podeEditar={podeEditar}
@@ -241,6 +291,9 @@ export default function CampanhasAba() {
   // Abre sempre em Ativas, mesmo vazia; o usuário troca de filtro se quiser.
   const filtroAtual: Filtro = filtro ?? 'ativas';
   const visiveis = campanhas.filter(c => FILTRO_FASES[filtroAtual].includes(c.fase_campanha));
+  const primeiraPendente = destacarLista === 'cartao'
+    ? visiveis.find(c => pendenciasCampanha(c, abertasDe(c.id)).length)?.id ?? null
+    : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -248,7 +301,7 @@ export default function CampanhasAba() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ControleSegmentado<Filtro>
           ariaLabel="Filtrar campanhas por situação"
-          opcoes={(Object.keys(FILTRO_LABEL) as Filtro[]).map(f => ({ id: f, label: FILTRO_LABEL[f], contagem: contagem[f] }))}
+          opcoes={(Object.keys(FILTRO_LABEL) as Filtro[]).map(f => ({ id: f, label: FILTRO_LABEL[f], contagem: contagem[f], alerta: pendentesPorFiltro[f] }))}
           valor={filtroAtual}
           onChange={setFiltro}
         />
@@ -275,7 +328,8 @@ export default function CampanhasAba() {
               nomeEmp={nomeEmp}
               contestacoesAbertas={contestacoes.filter(k => k.campanha_id === c.id && k.situacao === 'aberta')}
               podeEditar={podeEditar}
-              onAbrir={secao => abrir(c, secao)}
+              destacar={c.id === primeiraPendente}
+              onAbrir={(secao, focoDet) => abrir(c, secao, focoDet)}
               onExcluir={() => setExcluir(c)}
             />
           ))}
@@ -283,14 +337,16 @@ export default function CampanhasAba() {
       )}
 
       {doExtrato.length > 0 && (
-        <Contestacoes
-          titulo="Contestações do extrato"
-          abertas={abertas}
-          lista={doExtrato}
-          podeEditar={podeEditar}
-          onAviso={setAviso}
-          onRecarregar={carregar}
-        />
+        <div ref={refExtrato} className="rounded-2xl">
+          <Contestacoes
+            titulo="Contestações do extrato"
+            abertas={abertas}
+            lista={doExtrato}
+            podeEditar={podeEditar}
+            onAviso={setAviso}
+            onRecarregar={carregar}
+          />
+        </div>
       )}
 
       <ConfirmModal
@@ -309,11 +365,15 @@ export default function CampanhasAba() {
  * Cartão da campanha. Na lista, com ação e prontidão; com `detalhe` (tela da
  * campanha aberta), as mesmas informações com banner menor e sem a ação.
  */
-function CartaoCampanha({ campanha: c, prontidao: p, nomeEmp, contestacoesAbertas, podeEditar, onAbrir, onExcluir, detalhe }: {
+function CartaoCampanha({ campanha: c, prontidao: p, nomeEmp, contestacoesAbertas, podeEditar, onAbrir, onExcluir, detalhe, destacar = false }: {
   campanha: Campanha; prontidao?: Prontidao; nomeEmp: Map<string, string>; contestacoesAbertas: Contestacao[]; podeEditar: boolean;
-  onAbrir: (secao?: SecaoId) => void; onExcluir: () => void; detalhe?: { aceites: number };
+  onAbrir: (secao?: SecaoId, foco?: FocoDetalhe) => void; onExcluir: () => void; detalhe?: { aceites: number };
+  /** Rola até o cartão e o destaca (pendência aberta pelo Painel). */
+  destacar?: boolean;
 }) {
   const nAbertas = contestacoesAbertas.length;
+  const pend = pendenciasCampanha(c, nAbertas);
+  const refCartao = useDestaque<HTMLElement>(destacar);
   const rascunho = c.fase_campanha === 'rascunho';
   const prazo = prazoDaFase(c);
   const passo = passoDoCiclo(c.fase_campanha);
@@ -328,13 +388,21 @@ function CartaoCampanha({ campanha: c, prontidao: p, nomeEmp, contestacoesAberta
   ] : [];
 
   return (
-    <article aria-labelledby={`campanha-${c.id}`} className={`${CARD} @container overflow-hidden flex flex-col ${nAbertas ? '!border-amber-500/30' : ''}`}>
-      {nAbertas > 0 && (
+    <article ref={refCartao} aria-labelledby={`campanha-${c.id}`} className={`${CARD} @container overflow-hidden flex flex-col ${pend.length ? '!border-amber-500/30' : ''}`}>
+      {/* Pendências da equipe: contador + o que fazer + atalho para o ponto exato. */}
+      {pend.length > 0 && (
         <div role="status" className="flex items-center gap-3 px-5 py-2.5 border-b border-amber-500/20 bg-amber-500/[0.07]">
-          <AlertCircle size={16} aria-hidden className="shrink-0 text-amber-400" />
-          <span className="text-body font-medium text-amber-200">
-            {nAbertas === 1 ? 'Contestação aguardando resposta' : `${nAbertas} contestações aguardando resposta`}
+          <span className="shrink-0 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-caption font-semibold tabular-nums text-amber-200"
+            aria-label={`${pend.length} pendência${pend.length > 1 ? 's' : ''}`}>
+            {pend.length}
           </span>
+          <span className="flex-1 min-w-0 text-body font-medium text-amber-200">{pend.join(' · ')}</span>
+          {!detalhe && (
+            <button type="button" onClick={() => onAbrir(undefined, focoDaCampanha(c, nAbertas))}
+              className={`shrink-0 rounded text-body font-medium text-amber-300 hover:text-amber-100 transition-colors ${FOCO}`}>
+              Resolver
+            </button>
+          )}
         </div>
       )}
       <div className="flex flex-col @min-[36rem]:flex-row gap-6 p-5">
@@ -454,10 +522,14 @@ function CartaoCampanha({ campanha: c, prontidao: p, nomeEmp, contestacoesAberta
 }
 
 
-function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onEditar, onAviso, onRecarregar }: {
+function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onEditar, onAviso, onRecarregar, foco }: {
   campanha: Campanha; nomeEmp: Map<string, string>; podeEditar: boolean; contestacoes: Contestacao[];
   onVoltar: () => void; onEditar: () => void; onAviso: (m: string) => void; onRecarregar: () => Promise<void>;
+  /** Rola e destaca o botão da ação da fase ou as contestações. */
+  foco?: FocoDetalhe;
 }) {
+  const refAcao = useDestaque<HTMLButtonElement>(foco === 'acao');
+  const refContestacoes = useDestaque<HTMLDivElement>(foco === 'contestacoes');
   const [tipo, setTipo] = useState<Tipo>(c.classificacoes[0]);
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
   const [ganhadores, setGanhadores] = useState<Ganhador[]>([]);
@@ -517,7 +589,7 @@ function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onE
               })}><RefreshCw size={14} /> Reprocessar</button>
             )}
             {fase === 'apuracao' && (
-              <button type="button" className={botao} disabled={ocupado} onClick={() => setConfirmar({
+              <button ref={refAcao} type="button" className={botao} disabled={ocupado} onClick={() => setConfirmar({
                 titulo: 'Publicar resultado prévio',
                 texto: c.contestacao_dias > 0
                   ? `Os corretores veem a classificação e têm ${c.contestacao_dias} dia(s) para contestar. Depois do prazo, publique os ganhadores.`
@@ -526,7 +598,7 @@ function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onE
               })}>Publicar resultado prévio</button>
             )}
             {fase === 'aguardando_publicacao' && (
-              <button type="button" className={botao} disabled={ocupado || abertas > 0} title={abertas ? 'Responda as contestações antes' : undefined} onClick={() => setConfirmar({
+              <button ref={refAcao} type="button" className={botao} disabled={ocupado || abertas > 0} title={abertas ? 'Responda as contestações antes' : undefined} onClick={() => setConfirmar({
                 titulo: 'Publicar ganhadores',
                 texto: 'Os ganhadores ficam oficiais e os prêmios entram em Resgates para aprovar e entregar. Não dá para desfazer.',
                 rpc: 'gam_campanha_publicar_ganhadores', ok: n => `${n ?? 0} ganhador(es) publicado(s). Os prêmios estão em Prêmios e resgates.`,
@@ -608,7 +680,7 @@ function Detalhe({ campanha: c, nomeEmp, podeEditar, contestacoes, onVoltar, onE
       )}
 
       {c.ativada_em && (
-        <div>
+        <div ref={refContestacoes} className="rounded-2xl">
           <Contestacoes titulo="Contestações desta campanha" abertas={abertas} lista={contestacoes} podeEditar={podeEditar} onAviso={onAviso} onRecarregar={onRecarregar} />
         </div>
       )}

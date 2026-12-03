@@ -8,6 +8,8 @@ export interface OpcaoSegmentada<T extends string> {
   label: string;
   /** Número ao lado do rótulo (ex.: Atrasadas 7). */
   contagem?: number;
+  /** Itens que pedem ação: mostra um ponto âmbar (ex.: campanhas com pendência). */
+  alerta?: number;
 }
 
 /**
@@ -40,6 +42,11 @@ export default function ControleSegmentado<T extends string>({ opcoes, valor, on
           >
             {o.label}
             {o.contagem !== undefined && <span className="tabular-nums">{o.contagem}</span>}
+            {!!o.alerta && (
+              <span className="size-1.5 rounded-full bg-amber-400" title={`${o.alerta} com pendência`}>
+                <span className="sr-only">, {o.alerta} com pendência</span>
+              </span>
+            )}
           </button>
         );
       })}

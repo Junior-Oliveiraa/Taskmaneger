@@ -16,6 +16,10 @@ interface Meta { etapa: string; quantidade: number; janela: string; bonus: numbe
 interface CampanhaC {
   id: string; nome: string; descricao: string | null; capa_url: string | null; inicio: string; fim: string;
   fase: string; contestacao_ate: string | null; regulamento: string | null; aceito: boolean;
+  /** false: campanha de outro público, mostrada só para consulta (mostrar_a_todos). */
+  participa: boolean;
+  /** Público da campanha (todas as classificações, mesmo as que este perfil não vê). */
+  publico: Tipo[];
   classificacoes: Tipo[]; empreendimentos: string[] | null;
   pontos: { nome: string; visita: number; proposta: number; venda: number }[];
   metas: Meta[]; bonus_teto: number | null;
@@ -29,6 +33,12 @@ interface Linha { posicao: number; nome: string; imobiliaria: string | null; pon
 interface Contestacao { id: string; campanha: string | null; mensagem: string; resposta: string | null; situacao: string; criado_em: string }
 
 const TIPO: Record<Tipo, string> = { autonomos: 'Autônomos', corretores: 'Corretores de imobiliárias', imobiliarias: 'Imobiliárias' };
+const PUBLICO: Record<Tipo, string> = { autonomos: 'corretores autônomos', corretores: 'corretores de imobiliárias', imobiliarias: 'imobiliárias' };
+/** "corretores autônomos", "a e b", "a, b e c". */
+const listaPublico = (ts: Tipo[]) => {
+  const n = ts.map(t => PUBLICO[t]);
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}` : n[0] ?? '';
+};
 const ETAPA: Record<string, [string, string]> = { visita: ['visita', 'visitas'], em_analise: ['proposta', 'propostas'], venda: ['venda', 'vendas'] };
 const JANELA: Record<string, string> = { semana: 'na semana', mes: 'no mês', campanha: 'durante a campanha' };
 const FASE: Record<string, string> = {
@@ -95,6 +105,9 @@ export default function CampanhasCorretor() {
             </div>
             <h3 className={`m-0 ${DISPLAY} font-normal text-[26px] @3xl:text-[34px] leading-tight ${TEXTO}`}>{c.nome}</h3>
             {c.descricao && <p className={`m-0 text-[14px] leading-relaxed ${APOIO}`}>{c.descricao}</p>}
+            {c.participa === false && (
+              <p className={`m-0 text-[13px] ${APOIO}`}>Campanha para {listaPublico(c.publico)}. Você acompanha, sem participar.</p>
+            )}
             {c.minha_posicao && (
               <p className={`m-0 text-[14px] ${TEXTO}`}>
                 Sua posição: <span className={`${DISPLAY} text-[22px] font-semibold tabular-nums`}>{c.minha_posicao.posicao}º</span>
@@ -150,7 +163,14 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
         </div>
       </section>
 
-      {!c.aceito && (
+      {c.participa === false ? (
+        <section className={`${CAIXA} border-l-4 !border-l-[#0056B3] p-6 flex flex-col gap-2`}>
+          <span className={ROTULO}>Só para consulta</span>
+          <p className={`m-0 text-[15px] leading-relaxed ${TEXTO}`}>
+            Esta campanha é para {listaPublico(c.publico)}. Você pode acompanhar as regras e a classificação, mas não participa dela.
+          </p>
+        </section>
+      ) : !c.aceito && (
         <section className={`bg-white border-2 border-[#0056B3] p-6 flex flex-col gap-4`}>
           <div>
             <span className={ROTULO}>Antes de participar</span>
@@ -322,7 +342,7 @@ function DetalheCampanha({ c, onVoltar, onMudou }: { c: CampanhaC; onVoltar: () 
         </section>
       )}
 
-      {c.fase !== 'agendada' && c.fase !== 'encerrada' && (
+      {c.participa !== false && c.fase !== 'agendada' && c.fase !== 'encerrada' && (
         contestar ? (
           <PedirRevisao campanhaId={c.id} onFechar={() => setContestar(false)} />
         ) : (

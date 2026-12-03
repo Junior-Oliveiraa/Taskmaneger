@@ -40,7 +40,7 @@ export interface LpDados {
 export const BLOCO_LABEL: Record<BlocoId, string> = {
   abertura: 'Abertura e slides',
   vantagens: 'Vantagens',
-  produtos: 'Produtos',
+  produtos: 'Empreendimentos',
   campanhas: 'Campanhas e prêmios',
   cadastro: 'Cadastro, regulamento e dúvidas',
 };

@@ -3,7 +3,8 @@ import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { usePermissoes } from '../../lib/permissoes';
 import ConfirmModal from '../ConfirmModal';
-import { Aviso, BOTAO, CAMPO, CARTAO } from './ui';
+import { Aviso, BOTAO, CAMPO, CARTAO, useDestaque } from './ui';
+import type { FocoGamificacao } from '../../lib/gamificacao';
 
 // Aba Kanban e períodos do menu Gamificação (etapa 3).
 // A pontuação é feita no banco (gatilho gam_kanban_pontuar em
@@ -57,8 +58,9 @@ function traduzErro(msg: string): string {
   return msg;
 }
 
-export default function KanbanPeriodosAba() {
+export default function KanbanPeriodosAba({ foco }: { foco?: FocoGamificacao | null }) {
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
+  const refPendentes = useDestaque<HTMLElement>(foco === 'kanban_pendentes');
 
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState('');
@@ -266,7 +268,7 @@ export default function KanbanPeriodosAba() {
       </section>
 
       {/* Eventos */}
-      <section className={`${cartao} p-4 flex flex-col gap-4`}>
+      <section ref={refPendentes} className={`${cartao} p-4 flex flex-col gap-4`}>
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-heading font-semibold text-zinc-100">Etapas alcançadas</h2>

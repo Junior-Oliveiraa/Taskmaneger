@@ -5,10 +5,10 @@ import { supabase } from '../../lib/supabase';
 import { usePermissoes } from '../../lib/permissoes';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../ConfirmModal';
-import { consumirAberturaResgate, EVENTO_ABRIR_RESGATE, reduzirImagem } from '../../lib/gamificacao';
+import { consumirAberturaResgate, EVENTO_ABRIR_RESGATE, reduzirImagem, type FocoGamificacao } from '../../lib/gamificacao';
 import { RESGATE_ABERTO, SITUACAO_RESGATE, type SituacaoResgate } from '../../lib/gamResgate';
 import ResgateDetalhe, { type ResgateEquipe } from './ResgateDetalhe';
-import { Aviso, BOTAO, CAMPO, CARTAO, Indicador, Lista, Vazio } from './ui';
+import { AREA_TEXTO, Aviso, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, CARTAO, Indicador, Lista, useDestaque, Vazio } from './ui';
 
 // Aba Prêmios e resgates do menu Gamificação (etapa 4a).
 // O valor em reais só existe aqui: o corretor recebe os prêmios pela função
@@ -69,7 +69,8 @@ const PREMIO_VAZIO: Omit<Premio, 'id'> = {
   estoque: null, ativo: true, mostrar_valor_lp: false, ordem: 0, variacao_rotulo: null, variacoes: null,
 };
 
-export default function PremiosResgatesAba() {
+export default function PremiosResgatesAba({ foco }: { foco?: FocoGamificacao | null }) {
+  const refResgates = useDestaque<HTMLElement>(foco === 'resgates_andamento');
   const podeEditar = usePermissoes().pode('gamificacao', 'editar');
   const { allUsers, currentUser } = useAuth();
 
@@ -275,7 +276,7 @@ export default function PremiosResgatesAba() {
       </section>
 
       {/* Resgates */}
-      <section className={`${cartao} p-4 flex flex-col gap-4`}>
+      <section ref={refResgates} className={`${cartao} p-4 flex flex-col gap-4`}>
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-heading font-semibold text-zinc-100">Resgates</h2>
@@ -409,6 +410,26 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
   );
 }
 
+const FOCO_PREMIO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60';
+
+/** Linha com chave liga/desliga (título e explicação à esquerda). */
+function LinhaChave({ titulo, descricao, ligado, onChange }: { titulo: string; descricao: string; ligado: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-3 py-2.5 cursor-pointer" onClick={() => onChange(!ligado)}>
+      <span className="min-w-0 flex flex-col">
+        <span className="text-body text-zinc-200">{titulo}</span>
+        <span className="text-caption text-zinc-500">{descricao}</span>
+      </span>
+      <button
+        type="button" role="switch" aria-checked={ligado} aria-label={titulo} onClick={e => { e.stopPropagation(); onChange(!ligado); }}
+        className={`shrink-0 w-10 h-6 rounded-full border flex items-center p-0.5 transition-colors ${FOCO_PREMIO} ${ligado ? 'bg-blue-600 border-blue-600' : 'bg-zinc-900 border-zinc-800 hover:border-zinc-700'}`}
+      >
+        <span className={`size-4 rounded-full shadow-md transition-transform duration-200 ${ligado ? 'translate-x-4 bg-white' : 'translate-x-0 bg-zinc-500'}`} />
+      </button>
+    </div>
+  );
+}
+
 function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
   premio: Omit<Premio, 'id'> & { id?: string };
   /** R$ por ponto da configuração: os pontos do prêmio = custo ÷ valor do ponto (o banco calcula). */
@@ -485,99 +506,112 @@ function PremioModal({ premio, valorPonto, onFechar, onSalvo }: {
 
   return (
     <Modal titulo={p.id ? 'Editar prêmio' : 'Novo prêmio'} onFechar={onFechar}>
-      <form onSubmit={salvar} className="flex-1 overflow-auto px-5 py-4 flex flex-col gap-4 scrollbar-minimal">
-        <div className="flex items-start gap-4">
-          <button
-            type="button" onClick={() => inputRef.current?.click()}
-            className="relative h-28 w-40 shrink-0 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 flex items-center justify-center text-zinc-500 hover:border-zinc-600"
-            aria-label="Escolher foto"
-          >
-            {previa ? <img src={previa} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={22} />}
-          </button>
-          <div className="flex flex-col gap-1 text-body text-zinc-400">
-            <span>Foto obrigatória. É reduzida antes do envio.</span>
-            <button type="button" className="self-start text-blue-400 hover:text-blue-300" onClick={() => inputRef.current?.click()}>
-              {previa ? 'Trocar foto' : 'Escolher foto'}
+      <form onSubmit={salvar} className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 overflow-auto px-5 py-4 flex flex-col gap-5 scrollbar-minimal">
+          <div className="flex items-start gap-4">
+            <button
+              type="button" onClick={() => inputRef.current?.click()}
+              className={`group relative h-28 w-40 shrink-0 overflow-hidden rounded-lg border border-zinc-800 bg-[#0c0c0e] flex items-center justify-center text-zinc-500 hover:border-zinc-600 transition-colors ${FOCO_PREMIO}`}
+              aria-label={previa ? 'Trocar foto' : 'Escolher foto'}
+            >
+              {previa ? <img src={previa} alt="" className="h-full w-full object-cover" /> : <ImagePlus size={22} />}
+              {previa && (
+                <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/55 text-body text-zinc-100 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <ImagePlus size={14} aria-hidden /> Trocar
+                </span>
+              )}
             </button>
+            <div className="min-w-0 flex-1 flex flex-col gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Nome</span>
+                <input className={campo} value={p.nome} onChange={e => setP({ ...p, nome: e.target.value })} />
+              </label>
+              <span className="text-caption text-zinc-500">Foto obrigatória. É reduzida antes do envio.</span>
+            </div>
+            <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={escolherFoto} />
           </div>
-          <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={escolherFoto} />
-        </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-caption text-zinc-500">Nome</span>
-          <input className={campo} value={p.nome} onChange={e => setP({ ...p, nome: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-caption text-zinc-500">Descrição (aparece para o corretor)</span>
-          <textarea
-            className="min-h-[72px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-body text-zinc-200 outline-none focus:border-zinc-600"
-            value={p.descricao ?? ''} onChange={e => setP({ ...p, descricao: e.target.value })}
-          />
-        </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-caption text-zinc-400">Descrição <span className="text-zinc-500">· aparece para o corretor</span></span>
+            <textarea className={`${AREA_TEXTO} min-h-[72px]`} value={p.descricao ?? ''} onChange={e => setP({ ...p, descricao: e.target.value })} />
+          </label>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Forma</span>
-            <Lista<Forma> className="w-full" valor={p.forma} onChange={forma => setP({ ...p, forma })}
-              opcoes={(Object.keys(FORMA_LABEL) as Forma[]).map(f => ({ value: f, label: FORMA_LABEL[f] }))} />
-          </label>
-          <div className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Pontos para resgatar</span>
-            <span className={`${campo} flex items-center tabular-nums text-zinc-300`} aria-live="polite">
-              {p.forma === 'campanha' ? 'Sem troca: só prêmio de campanha'
-                : valorPonto ? Math.max(1, Math.ceil(Number(p.valor_reais) / valorPonto - 0.000001)).toLocaleString('pt-BR') : '—'}
-            </span>
-            <span className="text-caption text-zinc-500">
-              {p.forma === 'troca' ? 'Calculado' : p.forma === 'campanha' ? 'Fica disponível para premiar posições do ranking das campanhas. Calculado' : 'Também premia posições do ranking das campanhas. Calculado'}: valor ÷ {valorPonto ? reais(valorPonto) : 'valor do ponto'} por ponto.
-            </span>
-          </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Valor em reais (só a equipe vê)</span>
-            <input type="number" min={0} step="0.01" className={`${campo} tabular-nums`} value={p.valor_reais} onChange={e => setP({ ...p, valor_reais: Number(e.target.value) })} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Estoque (vazio = sem controle)</span>
-            <input type="number" min={0} className={`${campo} tabular-nums`} value={p.estoque ?? ''} onChange={e => setP({ ...p, estoque: numero(e.target.value) })} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Ordem na loja</span>
-            <input type="number" className={`${campo} tabular-nums`} value={p.ordem} onChange={e => setP({ ...p, ordem: Number(e.target.value) || 0 })} />
-          </label>
-        </div>
+          <section className="flex flex-col gap-3">
+            <h4 className="text-body font-medium text-zinc-200">Troca e valor</h4>
+            <label className="flex flex-col gap-1">
+              <span className="text-caption text-zinc-400">Forma</span>
+              <Lista<Forma> className="w-full" valor={p.forma} onChange={forma => setP({ ...p, forma })}
+                opcoes={(Object.keys(FORMA_LABEL) as Forma[]).map(f => ({ value: f, label: FORMA_LABEL[f] }))} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Valor em reais <span className="text-zinc-500">· só a equipe vê</span></span>
+                <input type="number" min={0} step="0.01" className={`${campo} tabular-nums`} value={p.valor_reais} onChange={e => setP({ ...p, valor_reais: Number(e.target.value) })} />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Pontos para resgatar</span>
+                <div className={`${CAIXA} h-8 [@media(pointer:coarse)]:h-10 px-3 flex items-center gap-1.5`} aria-live="polite">
+                  {p.forma === 'campanha'
+                    ? <span className="text-body text-zinc-500">Sem troca</span>
+                    : <><Coins size={14} className="text-blue-400" aria-hidden />
+                      <span className="text-body font-medium tabular-nums text-zinc-100">
+                        {valorPonto ? Math.max(1, Math.ceil(Number(p.valor_reais) / valorPonto - 0.000001)).toLocaleString('pt-BR') : '—'}
+                      </span></>}
+                </div>
+              </div>
+            </div>
+            <p className="text-caption text-zinc-500">
+              {p.forma === 'campanha' ? 'Fica disponível para premiar posições do ranking das campanhas.'
+                : p.forma === 'ambos' ? 'Também premia posições do ranking das campanhas.' : null}
+              {p.forma !== 'campanha' && <> Pontos calculados: valor ÷ {valorPonto ? reais(valorPonto) : 'valor do ponto'} por ponto.</>}
+            </p>
+          </section>
 
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Variação (opcional)</span>
-            <input className={campo} placeholder="Ex.: Tamanho, Voltagem, Cor" value={rotuloVariacao} maxLength={40}
-              onChange={e => setRotuloVariacao(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-caption text-zinc-500">Opções, separadas por vírgula</span>
-            <input className={campo} placeholder="Ex.: P, M, G, GG" value={textoVariacoes}
-              onChange={e => setTextoVariacoes(e.target.value)} />
-            <span className="text-caption text-zinc-500">
+          <section className="flex flex-col gap-3">
+            <h4 className="text-body font-medium text-zinc-200">Loja</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Estoque <span className="text-zinc-500">· vazio = sem controle</span></span>
+                <input type="number" min={0} className={`${campo} tabular-nums`} value={p.estoque ?? ''} onChange={e => setP({ ...p, estoque: numero(e.target.value) })} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Ordem na loja</span>
+                <input type="number" className={`${campo} tabular-nums`} value={p.ordem} onChange={e => setP({ ...p, ordem: Number(e.target.value) || 0 })} />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Variação <span className="text-zinc-500">· opcional</span></span>
+                <input className={campo} placeholder="Ex.: Tamanho, Voltagem, Cor" value={rotuloVariacao} maxLength={40}
+                  onChange={e => setRotuloVariacao(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-caption text-zinc-400">Opções, separadas por vírgula</span>
+                <input className={campo} placeholder="Ex.: P, M, G, GG" value={textoVariacoes}
+                  onChange={e => setTextoVariacoes(e.target.value)} />
+              </label>
+            </div>
+            <p className="text-caption text-zinc-500 -mt-1">
               {variacoes.length ? `O corretor escolhe entre: ${variacoes.join(' · ')}.` : 'Sem opções, o corretor resgata direto.'}
-            </span>
-          </label>
+            </p>
+          </section>
+
+          <div className={`${CAIXA} divide-y divide-zinc-900`}>
+            <LinhaChave titulo="Ativo" descricao="Aparece na loja, se for de troca."
+              ligado={p.ativo} onChange={ativo => setP({ ...p, ativo })} />
+            <LinhaChave titulo="Exibir valor estimado na LP" descricao="Só na página pública. A área do corretor nunca mostra valores."
+              ligado={p.mostrar_valor_lp} onChange={mostrar_valor_lp => setP({ ...p, mostrar_valor_lp })} />
+          </div>
+
+          {erro && <p role="alert" className="text-body text-red-400">{erro}</p>}
         </div>
 
-        <label className="flex items-start gap-2 text-body text-zinc-300">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={p.ativo} onChange={e => setP({ ...p, ativo: e.target.checked })} />
-          Ativo (aparece na loja, se for de troca)
-        </label>
-        <label className="flex items-start gap-2 text-body text-zinc-300">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={p.mostrar_valor_lp} onChange={e => setP({ ...p, mostrar_valor_lp: e.target.checked })} />
-          Exibir valor estimado na página pública (LP). A área do corretor nunca mostra valores.
-        </label>
-
-        {erro && <p role="alert" className="text-body text-red-400">{erro}</p>}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className="px-3 py-1.5 text-body text-zinc-400 hover:text-zinc-200" onClick={onFechar}>Cancelar</button>
-          <button type="submit" className={botao} disabled={salvando}>
+        <footer className="flex justify-end gap-2 px-5 py-3 border-t border-zinc-900">
+          <button type="button" className={botao} onClick={onFechar}>Cancelar</button>
+          <button type="submit" className={BOTAO_PRIMARIO} disabled={salvando}>
             {salvando && <Loader2 size={14} className="animate-spin" />} Salvar
           </button>
-        </div>
+        </footer>
       </form>
     </Modal>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Construction, Settings } from 'lucide-react';
 import { usePermissoes } from '../../lib/permissoes';
-import { ABAS_GAMIFICACAO, EVENTO_ABRIR_RESGATE, GamificacaoAba, haResgateParaAbrir, podeVerGamificacao } from '../../lib/gamificacao';
+import { ABAS_GAMIFICACAO, EVENTO_ABRIR_RESGATE, FocoGamificacao, GamificacaoAba, haResgateParaAbrir, podeVerGamificacao } from '../../lib/gamificacao';
 import ParticipantesAba from './ParticipantesAba';
 import KanbanPeriodosAba from './KanbanPeriodosAba';
 import PremiosResgatesAba from './PremiosResgatesAba';
@@ -26,9 +26,13 @@ const ABAS_CONFIG: GamificacaoAba[] = ['valor_ponto', 'kanban_periodos', 'visibi
 export default function GamificacaoView() {
   const permissoes = usePermissoes();
   // Vindo de uma notificação de resgate: abre direto em Prêmios e resgates.
-  const [aba, setAba] = useState<GamificacaoAba>(() => (haResgateParaAbrir() ? 'premios' : 'painel'));
+  const [aba, setAbaBruta] = useState<GamificacaoAba>(() => (haResgateParaAbrir() ? 'premios' : 'painel'));
+  // Pendência clicada no Painel: a aba aberta rola até o ponto e o destaca.
+  // Trocar de aba pela barra limpa o foco.
+  const [foco, setFoco] = useState<FocoGamificacao | null>(null);
+  const setAba = (a: GamificacaoAba, f: FocoGamificacao | null = null) => { setFoco(f); setAbaBruta(a); };
   useEffect(() => {
-    const irParaPremios = () => setAba('premios');
+    const irParaPremios = () => { setFoco(null); setAbaBruta('premios'); };
     window.addEventListener(EVENTO_ABRIR_RESGATE, irParaPremios);
     return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, irParaPremios);
   }, []);
@@ -125,15 +129,15 @@ export default function GamificacaoView() {
           ) : atual.id === 'participantes' ? (
             <ParticipantesAba />
           ) : atual.id === 'kanban_periodos' ? (
-            <KanbanPeriodosAba />
+            <KanbanPeriodosAba foco={foco} />
           ) : atual.id === 'lp' ? (
             <AdministrarLpAba />
           ) : atual.id === 'campanhas' ? (
-            <div className="tela-campanhas"><CampanhasAba /></div>
+            <div className="tela-campanhas"><CampanhasAba foco={foco} /></div>
           ) : atual.id === 'visibilidade' ? (
             <RankingsAba />
           ) : atual.id === 'premios' ? (
-            <PremiosResgatesAba />
+            <PremiosResgatesAba foco={foco} />
           ) : atual.id === 'resgates' ? (
             <ResgatesConfigAba />
           ) : atual.id === 'valor_ponto' ? (

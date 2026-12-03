@@ -3,13 +3,37 @@
 // 2xl, cabeçalho do card separado por linha, linhas com hover #161619,
 // indicadores no KpiCard, filtros no ControleSegmentado). Usado no Orbit, na
 // área do corretor e na LP pública — não importa nada do app interno.
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ChevronDown, ChevronUp, Loader2, X } from 'lucide-react';
 import { SelectLista } from '../comercial/CampoLista';
 
 export const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60';
 export const EASE = 'duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]';
+
+/**
+ * Destaque de pendência: com `ativo`, o elemento que recebe o ref rola para
+ * o centro da tela e ganha um contorno azul que some sozinho (index.css,
+ * .destaque-pendencia). Ref de callback: dispara quando o elemento aparece,
+ * então funciona com telas que carregam os dados depois. Uma vez por montagem.
+ */
+export function useDestaque<T extends HTMLElement = HTMLElement>(ativo: boolean) {
+  const feito = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return useCallback((el: T | null) => {
+    if (!el || !ativo || feito.current) return;
+    feito.current = true;
+    requestAnimationFrame(() => {
+      const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'center' });
+      el.classList.remove('destaque-pendencia');
+      void el.offsetWidth; // reinicia a animação
+      el.classList.add('destaque-pendencia');
+      timer.current = window.setTimeout(() => el.classList.remove('destaque-pendencia'), 2800);
+    });
+  }, [ativo]);
+}
 
 /** Superfície de card (igual ao KpiCard e ao quadro Minhas tarefas). */
 export const CARD = 'bg-[#121214] border border-zinc-900 rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]';

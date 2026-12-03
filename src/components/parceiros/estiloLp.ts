@@ -15,7 +15,10 @@ export const SUAVE = 'text-[#9CA3AF]';
 export const LINHA = 'border-[#E5E7EB]';
 export const AZUL = 'text-[#0056B3]';
 export const DISPLAY = "font-['Outfit_Variable',ui-sans-serif,sans-serif]";
-export const FONTE = "font-['Inter_Variable',ui-sans-serif,sans-serif] antialiased";
+// `lp-uchoa` marca a raiz das páginas do programa: os ajustes de tema do Orbit
+// (index.css) não trocam o preto #0A0A0A nem as linhas brancas aqui dentro,
+// então a página fica igual no tema claro e no escuro.
+export const FONTE = "lp-uchoa font-['Inter_Variable',ui-sans-serif,sans-serif] antialiased";
 export const FOCO = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0056B3] focus-visible:ring-offset-2';
 
 export const BTN = `inline-flex items-center justify-center gap-2.5 text-[12px] tracking-[0.2em] uppercase font-medium transition-colors duration-300 no-underline disabled:opacity-40 disabled:pointer-events-none ${FOCO}`;

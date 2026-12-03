@@ -772,7 +772,7 @@
   /* Canvas */
   :where(.dark) .bg-\[\#08080a\],
   :where(.dark) .bg-\[\#0a0a0c\],
-  :where(.dark) .bg-\[\#0A0A0A\],
+  :where(.dark) .bg-\[\#0A0A0A\]:where(:not(.lp-uchoa *)),
   :where(.dark) .bg-\[\#0b0b0e\] { background-color: var(--t-canvas); }
   :where(.dark) .bg-\[\#08080a\]\/95 { background-color: color-mix(in srgb, var(--t-canvas) 95%, transparent); }
   :where(.dark) .bg-\[\#08080a\]\/60 { background-color: color-mix(in srgb, var(--t-canvas) 60%, transparent); }
@@ -944,7 +944,7 @@
   /* Hairline branca sobre superfície escura inverte para hairline escura sobre
      superfície clara — `border-white/5` no claro seria invisível. */
   :root:not(.dark) .border-white\/5 { border-color: rgb(var(--t-shadow-rgb) / 0.08); }
-  :root:not(.dark) .border-white\/10 { border-color: rgb(var(--t-shadow-rgb) / 0.13); }
+  :root:not(.dark) .border-white\/10:where(:not(.lp-uchoa *)) { border-color: rgb(var(--t-shadow-rgb) / 0.13); }
 
   /* --- 2. Papéis minoritários (token de superfície usado como texto) ------ */
   :root:not(.dark) .text-zinc-700 { color: var(--t-text-5); }
@@ -970,7 +970,7 @@
   /* --- 4. Valores arbitrários: superfícies ------------------------------- */
   :root:not(.dark) .bg-\[\#08080a\],
   :root:not(.dark) .bg-\[\#0a0a0c\],
-  :root:not(.dark) .bg-\[\#0A0A0A\],
+  :root:not(.dark) .bg-\[\#0A0A0A\]:where(:not(.lp-uchoa *)),
   :root:not(.dark) .bg-black { background-color: var(--t-canvas); }
 
   :root:not(.dark) .bg-\[\#08080a\]\/95 { background-color: color-mix(in srgb, var(--t-canvas) 95%, transparent); }
@@ -1690,3 +1690,13 @@ html:not(.dark) {
   border: 1px solid var(--cor);
 }
 .cron-linha { border-color: var(--cron-linha); }
+
+/* Destaque de pendência (Gamificação › Painel → ponto exato da tela).
+   Só um contorno azul que aparece e some: não mexe no fundo nem no tamanho. */
+.destaque-pendencia { animation: destaquePendencia 2.8s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes destaquePendencia {
+  0%   { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
+  12%  { box-shadow: 0 0 0 3px rgb(59 130 246 / 0.55); }
+  70%  { box-shadow: 0 0 0 2px rgb(59 130 246 / 0.3); }
+  100% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
+}
