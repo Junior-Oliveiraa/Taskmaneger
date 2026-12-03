@@ -31,6 +31,13 @@ export interface LpDados {
     id: string; nome: string; descricao: string | null; capa_url: string | null; inicio: string; fim: string;
     /** Pontos por empreendimento na campanha (não há ponto padrão). */
     pontos?: { empreendimento: string; visita: number; proposta: number; venda: number }[];
+    /** Público da campanha: autonomos, corretores, imobiliarias. */
+    classificacoes?: string[];
+    /** Limite do bônus de metas por participante (null = sem limite). */
+    bonus_teto?: number | null;
+    metas?: { etapa: string; quantidade: number; janela: string; bonus: number }[];
+    /** Prêmio de cada posição: do catálogo (nome e foto) ou em pontos (nome null). */
+    premios?: { tipo: string; posicao: number; nome: string | null; foto_url: string | null; pontos: number | null }[];
   }[];
   premios:{ id: string; nome: string; descricao: string | null; foto_url: string; pontos: number; valor_estimado: number | null }[];
   /** Maior ponto de cada etapa entre as campanhas no ar (a LP mostra "até +N"). */

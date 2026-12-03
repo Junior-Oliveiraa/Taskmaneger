@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BedDouble, ChevronDown, ChevronLeft, ChevronRight, MapPin, Maximize, MessageCircle } from 'lucide-react';
+import { ArrowRight, BedDouble, ChevronDown, ChevronLeft, ChevronRight, Coins, MapPin, Maximize, MessageCircle } from 'lucide-react';
 import { LP_EMPRESA } from '../../lib/lpCorretorEmpresa';
 import { linkWhatsapp, mesclarLp, slideNoAr, type LpDados } from '../../lib/gamLp';
 import {
@@ -22,6 +22,11 @@ const ETAPA: Record<string, { nome: string; apoio: string }> = {
   em_analise: { nome: 'Proposta em análise', apoio: 'pontos por proposta enviada' },
   venda: { nome: 'Venda', apoio: 'pontos por venda concluída' },
 };
+
+// Metas e prêmios das campanhas, no mesmo texto da área do corretor.
+const ETAPA_QTD: Record<string, [string, string]> = { visita: ['visita', 'visitas'], em_analise: ['proposta', 'propostas'], venda: ['venda', 'vendas'] };
+const JANELA: Record<string, string> = { semana: 'na semana', mes: 'no mês', campanha: 'durante a campanha' };
+const PUBLICO: Record<string, string> = { autonomos: 'Autônomos', corretores: 'Corretores de imobiliárias', imobiliarias: 'Imobiliárias' };
 
 const dataBr = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -52,6 +57,163 @@ function Cabecalho({ id, rotulo, titulo, className = '' }: { id: string; rotulo:
     </div>
   );
 }
+
+type CampanhaLp = LpDados['campanhas'][number];
+
+/** Campanhas em cartões lado a lado, com abas Ativas / Em breve, andamento e prêmios recolhidos. */
+function CampanhasLp({ campanhas, hoje, onEntrar }: { campanhas: CampanhaLp[]; hoje: string; onEntrar: () => void }) {
+  const { ativas, breve } = useMemo(() => {
+    const ord = [...campanhas].sort((a, b) => a.fim.localeCompare(b.fim));
+    return { ativas: ord.filter(k => hoje >= k.inicio.slice(0, 10)), breve: ord.filter(k => hoje < k.inicio.slice(0, 10)) };
+  }, [campanhas, hoje]);
+  const [aba, setAba] = useState<'ativas' | 'breve'>(ativas.length ? 'ativas' : 'breve');
+  const lista = aba === 'ativas' ? ativas : breve;
+  const abas = [{ k: 'ativas' as const, rotulo: `Ativas (${ativas.length})` }, { k: 'breve' as const, rotulo: `Em breve (${breve.length})` }];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <Cabecalho id="campanhas-titulo" rotulo="No ar" titulo="Campanhas" />
+        <div role="tablist" aria-label="Filtrar campanhas" className={`flex border ${LINHA}`}>
+          {abas.map(a => (
+            <button key={a.k} type="button" role="tab" aria-selected={aba === a.k} onClick={() => setAba(a.k)}
+              className={`px-4 py-2.5 text-[12px] uppercase tracking-[0.15em] transition-colors ${FOCO} ${aba === a.k ? 'bg-[#0A0A0A] text-white' : `bg-white ${APOIO} hover:bg-[#F5F5F5]`}`}>
+              {a.rotulo}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {lista.length === 0 ? (
+        <p className={`mt-10 text-[14px] ${APOIO}`}>{aba === 'ativas' ? 'Nenhuma campanha ativa no momento.' : 'Nenhuma campanha agendada.'}</p>
+      ) : (
+        <div className="mt-10 grid grid-cols-1 @3xl:grid-cols-2 gap-6">
+          {lista.map(k => {
+            const ativa = hoje >= k.inicio.slice(0, 10);
+            const restam = Math.max(0, diasEntre(hoje, k.fim));
+            const total = Math.max(1, diasEntre(k.inicio, k.fim));
+            const progresso = Math.min(100, Math.max(0, (diasEntre(k.inicio, hoje) / total) * 100));
+            const urgente = ativa && restam <= 7;
+            const faltam = diasEntre(hoje, k.inicio);
+            const selo = !ativa
+              ? `Começa em ${faltam} ${faltam === 1 ? 'dia' : 'dias'}`
+              : restam <= 1 ? 'Último dia' : urgente ? `Últimos ${restam} dias` : `Termina em ${restam} dias`;
+            const metas = k.metas ?? [];
+            const premios = k.premios ?? [];
+            const publicos = [...new Set(premios.map(p => p.tipo))];
+            return (
+              <article key={k.id} className={`flex flex-col overflow-hidden bg-white border ${LINHA} transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)]`}>
+                <div className="relative aspect-[16/9] overflow-hidden bg-[#F4F4F4]">
+                  {k.capa_url && <img src={k.capa_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+                  <span className={`absolute left-4 top-4 inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] ${ativa ? 'bg-[#0A0A0A] text-white' : 'bg-white text-[#0A0A0A] border border-[#0A0A0A]'}`}>
+                    {urgente && <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />}{selo}
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col gap-5 p-6 @3xl:px-8 @3xl:py-7">
+                  <div>
+                    <p className={`m-0 text-[12px] font-light ${APOIO}`}>{dataBr(k.inicio)} – {dataBr(k.fim)}</p>
+                    {ativa && (
+                      <div className="mt-2 h-1 bg-[#E5E7EB]" role="progressbar" aria-label="Andamento da campanha" aria-valuenow={Math.round(progresso)} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="h-full" style={{ width: `${progresso}%`, background: urgente ? '#F59E0B' : '#0056B3' }} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <h3 className={`m-0 mb-2 ${DISPLAY} font-normal text-[26px] leading-tight text-balance ${TEXTO}`}>{k.nome}</h3>
+                    {k.descricao && <p className={`m-0 line-clamp-3 text-[14px] leading-relaxed ${APOIO}`}>{k.descricao}</p>}
+                  </div>
+
+                  {(k.pontos ?? []).length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[13px] text-left border-collapse tabular-nums">
+                        <caption className="sr-only">Pontos por etapa em {k.nome}</caption>
+                        <thead>
+                          <tr className={`text-[11px] tracking-[0.15em] uppercase ${APOIO}`}>
+                            <th scope="col" className="pb-2 pr-4 font-medium">Empreendimento</th>
+                            <th scope="col" className="pb-2 pr-4 font-medium text-right">Visita</th>
+                            <th scope="col" className="pb-2 pr-4 font-medium text-right">Proposta</th>
+                            <th scope="col" className="pb-2 font-medium text-right">Venda</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {k.pontos!.map(p => (
+                            <tr key={p.empreendimento} className={`border-t ${LINHA}`}>
+                              <th scope="row" className={`py-2.5 pr-4 font-normal ${TEXTO}`}>{p.empreendimento}</th>
+                              {[p.visita, p.proposta, p.venda].map((v, i) => (
+                                <td key={i} className={`py-2.5 ${i < 2 ? 'pr-4' : ''} text-right font-semibold ${v > 0 ? 'text-[#0056B3]' : 'text-[#9CA3AF]'}`}>{v > 0 ? `+${num(v)}` : '—'}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="mt-auto flex flex-col gap-4">
+                    {(metas.length > 0 || premios.length > 0) && (
+                      <details className={`group border-t ${LINHA} pt-4`}>
+                        <summary className={`flex cursor-pointer list-none items-center justify-between text-[12px] font-semibold uppercase tracking-[0.2em] [&::-webkit-details-marker]:hidden ${TEXTO}`}>
+                          Prêmios e bônus
+                          <span className="text-xl leading-none transition-transform duration-200 group-open:rotate-45" aria-hidden>+</span>
+                        </summary>
+                        <div className="mt-4 flex flex-col gap-5">
+                          {premios.length > 0 && (
+                            <div>
+                              <p className="m-0 mb-3 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]">Prêmios do ranking</p>
+                              <div className="grid grid-cols-1 @xl:grid-cols-2 gap-6">
+                                {publicos.map(t => (
+                                  <div key={t} className="flex flex-col">
+                                    {publicos.length > 1 && <p className={`m-0 mb-1 text-[11px] tracking-[0.15em] uppercase ${APOIO}`}>{PUBLICO[t] ?? t}</p>}
+                                    {premios.filter(p => p.tipo === t).map(p => (
+                                      <div key={p.posicao} className={`flex items-center gap-3 py-2.5 border-t ${LINHA} text-[14px] ${TEXTO}`}>
+                                        <span className={`w-7 shrink-0 ${DISPLAY} text-[18px] font-semibold tabular-nums`}>{p.posicao}º</span>
+                                        {p.foto_url
+                                          ? <img src={p.foto_url} alt="" loading="lazy" className="size-10 shrink-0 object-cover bg-[#E5E7EB]" />
+                                          : <span className={`size-10 shrink-0 bg-[#F5F5F5] border ${LINHA} inline-flex items-center justify-center text-[#0056B3]`} aria-hidden><Coins size={16} strokeWidth={1.5} /></span>}
+                                        <span>{p.nome ?? `${num(p.pontos ?? 0)} pontos`}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {metas.length > 0 && (
+                            <div className="bg-[#F5F5F5] p-4">
+                              <p className="m-0 mb-2 text-[12px] tracking-[0.2em] uppercase font-semibold text-[#0056B3]">Bônus por meta</p>
+                              <ul className="m-0 p-0 list-none">
+                                {metas.map((m, i) => {
+                                  const [um, varios] = ETAPA_QTD[m.etapa] ?? [m.etapa, m.etapa];
+                                  return (
+                                    <li key={i} className={`flex justify-between gap-4 py-2.5 text-[14px] ${TEXTO} ${i ? `border-t ${LINHA}` : ''}`}>
+                                      <span>{m.quantidade} {m.quantidade === 1 ? um : varios} {JANELA[m.janela] ?? ''}</span>
+                                      <span className="shrink-0 font-semibold tabular-nums text-[#0056B3]">+{num(m.bonus)} pts</span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                              {k.bonus_teto != null && <p className={`m-0 mt-2 text-[12px] ${APOIO}`}>Bônus limitado a {num(k.bonus_teto)} pts por participante nesta campanha.</p>}
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    )}
+                    <button type="button" onClick={onEntrar} className={`${ativa ? BTN_PRETO : BTN_CONTORNO} self-start`}>
+                      {ativa ? 'Ver regras e ranking' : 'Entrar para acompanhar'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
   dados: LpDados;
@@ -238,58 +400,7 @@ export default function LpPublica({ dados, onEntrar, onParticipar, previa }: {
         key: 'campanhas',
         render: (cinza: boolean) => (
           <section key="campanhas" id="campanhas" aria-labelledby="campanhas-titulo" className={`${SECAO} ${fundo(cinza)}`}>
-            <div className={WRAP}>
-              <Cabecalho id="campanhas-titulo" rotulo="No ar" titulo="Campanhas" />
-              <div className="mt-12 flex flex-col gap-6">
-                {dados.campanhas.map(k => {
-                  const ativa = hoje >= k.inicio.slice(0, 10);
-                  const selo = ativa ? `Em andamento · termina ${emDias(diasEntre(hoje, k.fim))}` : `Começa ${emDias(diasEntre(hoje, k.inicio))}`;
-                  return (
-                    <article key={k.id} className={`flex flex-wrap bg-white border ${LINHA} overflow-hidden`}>
-                      {k.capa_url && (
-                        <img src={k.capa_url} alt="" loading="lazy" className="flex-[1_1_380px] min-w-0 w-full h-[220px] @3xl:h-auto @3xl:min-h-[300px] object-cover bg-[#E5E7EB]" />
-                      )}
-                      <div className="flex-[1_1_440px] min-w-0 p-6 @3xl:p-10 flex flex-col gap-4">
-                        <div className="flex flex-wrap gap-3 items-center">
-                          <span className={`inline-flex items-center px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] border ${ativa ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white' : 'border-[#0A0A0A] text-[#0A0A0A]'}`}>{selo}</span>
-                          <span className={`text-[12px] font-light ${APOIO}`}>{dataBr(k.inicio)} a {dataBr(k.fim)}</span>
-                        </div>
-                        <h3 className={`m-0 ${DISPLAY} font-normal text-[26px] @3xl:text-[34px] leading-tight ${TEXTO}`}>{k.nome}</h3>
-                        {k.descricao && <p className={`m-0 text-[14px] leading-relaxed ${APOIO}`}>{k.descricao}</p>}
-                        {(k.pontos ?? []).length > 0 && (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-[13px] text-left border-collapse">
-                              <caption className="sr-only">Pontos por etapa em {k.nome}</caption>
-                              <thead>
-                                <tr className={`text-[11px] tracking-[0.15em] uppercase ${APOIO} border-b ${LINHA}`}>
-                                  <th scope="col" className="py-2.5 pr-4 font-semibold">Empreendimento</th>
-                                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Visita</th>
-                                  <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Proposta</th>
-                                  <th scope="col" className="py-2.5 font-semibold text-right">Venda</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {k.pontos!.map(p => (
-                                  <tr key={p.empreendimento} className={`border-b ${LINHA} last:border-0`}>
-                                    <th scope="row" className={`py-2.5 pr-4 font-medium ${TEXTO}`}>{p.empreendimento}</th>
-                                    {[p.visita, p.proposta, p.venda].map((v, i) => (
-                                      <td key={i} className={`py-2.5 ${i < 2 ? 'pr-4' : ''} text-right tabular-nums font-semibold ${v > 0 ? 'text-[#0056B3]' : 'text-[#9CA3AF]'}`}>{v > 0 ? `+${num(v)}` : '—'}</td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                        <button type="button" onClick={onEntrar} className={`${ativa ? BTN_PRETO : BTN_CONTORNO} self-start mt-2`}>
-                          {ativa ? 'Ver regras e ranking' : 'Entrar para acompanhar'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
+            <div className={WRAP}><CampanhasLp campanhas={dados.campanhas} hoje={hoje} onEntrar={onEntrar} /></div>
           </section>
         ),
       }]),
