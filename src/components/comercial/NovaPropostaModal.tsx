@@ -15,6 +15,7 @@ import {
 } from '../../lib/comercialApi';
 import { CrmButton } from '../crm/CrmShared';
 import { AutoCompletar, SelectLista } from './CampoLista';
+import SeletorCorretor, { CorretorEscolhido } from './SeletorCorretor';
 import SeletorData from './SeletorData';
 import { Campo, ValorInput, campoCls, mesCurto, moedaBr, numeroBr, percentualBr } from './PropostaCampos';
 import FluxoPagamentoEditor, { CORES_FLUXO, LinhaFluxo, linhaUsada, linhasGenericas, novaLinha } from './FluxoPagamentoEditor';
@@ -118,7 +119,7 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
   const [unidadeId, setUnidadeId] = useState(proposta?.unidadeId ?? '');
   const [dataContrato, setDataContrato] = useState(() => (ini?.dataContrato?.length === 10 ? ini.dataContrato : hoje()));
   const [cliente, setCliente] = useState(proposta?.cliente ?? '');
-  const [corretor, setCorretor] = useState(proposta?.corretor ?? '');
+  const [corretor, setCorretor] = useState<CorretorEscolhido>({ id: proposta?.corretorId ?? null, nome: proposta?.corretor ?? '' });
   const [imobiliaria, setImobiliaria] = useState(proposta?.imobiliaria ?? '');
   const [emails, setEmails] = useState(ini?.emails ?? '');
   const [telefone, setTelefone] = useState(ini?.telefone ?? '');
@@ -230,46 +231,37 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
 
   const editarFluxo = (ls: LinhaFluxo[]) => { setLinhas(ls); setFluxoEditado(true); };
 
-  // Imobiliárias e corretores: os do cadastro do CV, os do painel (reservas) e os já
-  // usados em movimentos e propostas, para quem foi adicionado aqui reaparecer na
-  // próxima ficha. O cadastro vem primeiro: a grafia dele prevalece.
-  const { imobiliarias, corretoresPorImobiliaria, todosCorretores } = useMemo(() => {
-    const pares: { imobiliaria: string | null; corretor: string | null }[] = [
-      ...(corretoresCv ?? []).map(c => ({ imobiliaria: c.imobiliaria, corretor: c.nome })),
-      ...(cv?.reservas ?? []),
-      ...movimentos,
-      ...propostas,
+  // Imobiliárias: as do cadastro do CV, as do painel (reservas) e as já usadas em
+  // movimentos e propostas. O cadastro vem primeiro: a grafia dele prevalece.
+  const imobiliarias = useMemo(() => {
+    const nomes = [
+      ...(corretoresCv ?? []).map(c => c.imobiliaria),
+      ...(cv?.reservas ?? []).map(r => r.imobiliaria),
+      ...movimentos.map(m => m.imobiliaria),
+      ...propostas.map(p => p.imobiliaria),
     ];
     const imobs = new Map<string, string>();
-    const corrs = new Map<string, string>();
-    const vinculos = new Map<string, Set<string>>();
-    for (const p of pares) {
-      const i = nomeProprio(p.imobiliaria);
-      const c = nomeProprio(p.corretor);
-      if (i) imobs.set(chave(i), imobs.get(chave(i)) ?? i);
-      if (c) corrs.set(chave(c), corrs.get(chave(c)) ?? c);
-      if (i && c) {
-        const s = vinculos.get(chave(i)) ?? new Set<string>();
-        s.add(corrs.get(chave(c))!);
-        vinculos.set(chave(i), s);
-      }
+    for (const n of nomes) {
+      const i = nomeProprio(n);
+      if (i && !imobs.has(chave(i))) imobs.set(chave(i), i);
     }
-    const ordenar = (xs: Iterable<string>) => [...xs].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    return {
-      imobiliarias: ordenar(imobs.values()),
-      corretoresPorImobiliaria: new Map([...vinculos].map(([k, s]) => [k, ordenar(s)])),
-      todosCorretores: ordenar(corrs.values()),
-    };
+    return [...imobs.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [cv, corretoresCv, movimentos, propostas]);
 
-  // Com imobiliária escolhida, só os corretores dela (como no filtro do painel).
-  const vinculadosImob = imobiliaria ? corretoresPorImobiliaria.get(chave(imobiliaria)) : undefined;
-  const corretores = vinculadosImob?.length ? vinculadosImob : todosCorretores;
+  // Corretores (só a base do CV) da imobiliária escolhida, como no filtro do painel.
+  const daImobiliaria = (i: string) => (i ? (corretoresCv ?? []).filter(c => chave(c.imobiliaria) === chave(i)) : []);
+  const vinculadosImob = daImobiliaria(imobiliaria);
 
   const escolherImobiliaria = (v: string) => {
     setImobiliaria(v);
-    const vinc = v ? corretoresPorImobiliaria.get(chave(v)) : undefined;
-    if (corretor && vinc?.length && !vinc.includes(corretor)) setCorretor('');
+    const vinc = daImobiliaria(v);
+    if (corretor.id && vinc.length && !vinc.some(c => c.id === corretor.id)) setCorretor({ id: null, nome: '' });
+  };
+
+  // Corretor da lista sem imobiliária escolhida: traz a dele.
+  const escolherCorretor = (c: CorretorEscolhido) => {
+    setCorretor(c);
+    if (!imobiliaria.trim() && c.imobiliaria && c.imobiliaria !== 'Autônomo') setImobiliaria(c.imobiliaria);
   };
 
   // Formas padrão primeiro; depois as que já foram digitadas em outras fichas.
@@ -321,7 +313,7 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
     : !unidadeId ? 'Escolha a unidade.'
     : !cliente.trim() ? 'Informe o nome do cliente.'
     : !telefoneValido ? 'Informe o telefone do cliente.'
-    : !corretor.trim() ? 'Informe o corretor.'
+    : !corretor.nome.trim() ? 'Informe o corretor.'
     : !valorTabela ? 'Informe o valor de tabela.'
     : usadas.length === 0 ? 'Preencha ao menos uma parcela.'
     : !parcelasCompletas ? 'Complete descrição, quantidade e 1º vencimento das parcelas com valor.'
@@ -332,7 +324,7 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
   const checklist: [string, boolean][] = [
     ['Empreendimento e unidade', !!projectId && !!unidadeId],
     ['Cliente e telefone', !!cliente.trim() && telefoneValido],
-    ['Corretor', !!corretor.trim()],
+    ['Corretor', !!corretor.nome.trim()],
     ['Valor de tabela', !!valorTabela],
     ['Fluxo soma 100% da unidade', parcelasCompletas && !temSaldo],
   ];
@@ -375,7 +367,8 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
         unidadeId,
         unidade: unidadeSel?.unidade ?? null,
         cliente: cliente.trim(),
-        corretor: corretor.trim(),
+        corretor: corretor.nome.trim(),
+        corretorId: corretor.id,
         imobiliaria: imobiliaria.trim() || null,
         arquivos,
         autorizacao,
@@ -497,15 +490,11 @@ export default function NovaPropostaModal({ projects, projectDisplays, unidades,
                 </Campo>
                 <Campo
                   label="Corretor" obrigatorio
-                  hint={vinculadosImob?.length ? `${vinculadosImob.length} ${vinculadosImob.length === 1 ? 'corretor' : 'corretores'} desta imobiliária.` : undefined}
+                  hint={vinculadosImob.length ? `${vinculadosImob.length} ${vinculadosImob.length === 1 ? 'corretor' : 'corretores'} desta imobiliária.` : undefined}
                 >
-                  <SelectLista
-                    value={corretor}
-                    onChange={setCorretor}
-                    opcoes={corretores.map(c => ({ value: c, label: c }))}
-                    placeholder="Selecione o corretor"
-                    criar="Adicionar corretor"
-                    textoVazio="Nenhum corretor cadastrado."
+                  <SeletorCorretor
+                    id={corretor.id} nome={corretor.nome} onChange={escolherCorretor}
+                    corretores={corretoresCv} imobiliaria={imobiliaria}
                   />
                 </Campo>
               </div>

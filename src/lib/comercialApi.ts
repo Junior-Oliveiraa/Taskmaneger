@@ -201,6 +201,8 @@ export interface ComercialProposta {
   unidade: string | null;
   cliente: string;
   corretor: string;
+  /** Cadastro do corretor no Programa de Parceiros (base do CV); nulo se digitado à mão. */
+  corretorId: string | null;
   imobiliaria: string | null;
   fluxoPagamento: string;
   anexos: PropostaAnexo[];
@@ -241,6 +243,7 @@ function toProposta(r: any): ComercialProposta {
     unidade: r.unidade ?? null,
     cliente: r.cliente,
     corretor: r.corretor,
+    corretorId: r.corretor_participante_id ?? null,
     imobiliaria: r.imobiliaria ?? null,
     fluxoPagamento: r.fluxo_pagamento ?? '',
     anexos: Array.isArray(r.anexos) ? r.anexos : [],
@@ -278,6 +281,8 @@ export async function criarProposta(params: {
   unidade?: string | null;
   cliente: string;
   corretor: string;
+  /** Código do corretor escolhido da lista; com ele, a pontuação não depende do nome. */
+  corretorId: string | null;
   imobiliaria?: string | null;
   fluxoPagamento: string;
   /** yyyy-mm-dd */
@@ -305,6 +310,7 @@ export async function criarProposta(params: {
     unidade: params.unidade ?? null,
     cliente: params.cliente,
     corretor: params.corretor,
+    corretor_participante_id: params.corretorId,
     imobiliaria: params.imobiliaria ?? null,
     fluxo_pagamento: params.fluxoPagamento,
     anexos,
@@ -322,6 +328,8 @@ export interface VisitaParams {
   cliente: string;
   /** Quem atendeu; pode ficar em branco. */
   corretor: string;
+  /** Código do corretor escolhido da lista. */
+  corretorId: string | null;
   imobiliaria: string | null;
   /** yyyy-mm-dd: dia da visita. */
   data: string;
@@ -332,6 +340,7 @@ const linhaVisita = (v: VisitaParams) => ({
   project_id: v.projectId,
   cliente: v.cliente,
   corretor: v.corretor,
+  corretor_participante_id: v.corretorId,
   imobiliaria: v.imobiliaria,
   enviada_em: v.data,
   visita: v.visita,
@@ -372,6 +381,7 @@ export async function atualizarProposta(id: string, params: {
   unidade: string | null;
   cliente: string;
   corretor: string;
+  corretorId: string | null;
   imobiliaria: string | null;
   autorizacao: PropostaAutorizacao;
   /** Anexos já salvos que continuam na proposta. */
@@ -395,6 +405,7 @@ export async function atualizarProposta(id: string, params: {
     unidade: params.unidade,
     cliente: params.cliente,
     corretor: params.corretor,
+    corretor_participante_id: params.corretorId,
     imobiliaria: params.imobiliaria,
     autorizacao: params.autorizacao,
     anexos,

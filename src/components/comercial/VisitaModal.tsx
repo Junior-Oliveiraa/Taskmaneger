@@ -5,15 +5,15 @@ import { Project, SiengeProjectDisplay, SiengeTabelaVendaUnidade, SiengeTabelaVe
 import {
   ComercialProposta, ESTADOS_CIVIS, LOCAIS_VISITA, PropostaVisita, atualizarVisita, criarVisita,
 } from '../../lib/comercialApi';
-import { fetchCvComercial, hojeBrasilia, nomeProprio } from '../../lib/cvComercial';
+import { hojeBrasilia } from '../../lib/cvComercial';
 import { fetchCorretoresCv } from '../../lib/gamificacao';
 import { emailValido, mascaraTelefone } from '../../lib/visitaPublica';
 import { CrmButton } from '../crm/CrmShared';
 import { SelectLista } from './CampoLista';
+import SeletorCorretor, { CorretorEscolhido } from './SeletorCorretor';
 import SeletorData from './SeletorData';
 import { Campo, campoCls } from './PropostaCampos';
 
-const chave = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const agoraHora = () => {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -57,12 +57,10 @@ interface Props {
   visita?: ComercialProposta | null;
 }
 
-export default function VisitaModal({ projects, projectDisplays, unidades, versoes, propostas, onClose, visita = null }: Props) {
+export default function VisitaModal({ projects, projectDisplays, unidades, versoes, onClose, visita = null }: Props) {
   const queryClient = useQueryClient();
   const ini = visita?.visita ?? null;
-  // Mesma consulta do painel Desempenho: compartilha o cache (lista de corretores).
-  const cv = useQuery({ queryKey: ['cvComercial'], queryFn: fetchCvComercial, staleTime: 5 * 60 * 1000, retry: 1 }).data;
-  // Base do CV (Programa de Parceiros): o corretor escolhido daqui é o que pontua.
+  // Base do CV (Programa de Parceiros): o card guarda o código do corretor escolhido daqui.
   const corretoresCv = useQuery({ queryKey: ['gamCorretoresCv'], queryFn: fetchCorretoresCv, staleTime: 10 * 60 * 1000, retry: 1 }).data;
 
   const [data, setData] = useState(visita?.enviadaEm ?? hojeBrasilia());
@@ -75,7 +73,7 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
   const [telefone, setTelefone] = useState(ini?.telefone ?? '');
   const [email, setEmail] = useState(ini?.email ?? '');
   const [projectId, setProjectId] = useState(visita?.projectId ?? '');
-  const [corretor, setCorretor] = useState(visita?.corretor ?? '');
+  const [corretor, setCorretor] = useState<CorretorEscolhido>({ id: visita?.corretorId ?? null, nome: visita?.corretor ?? '' });
   const [profissao, setProfissao] = useState(ini?.profissao ?? '');
   const [ondeMora, setOndeMora] = useState(ini?.ondeMora ?? '');
   const [idade, setIdade] = useState(ini?.idade != null ? String(ini.idade) : '');
@@ -102,17 +100,6 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
       .sort((a, b) => (ordem.get(a.id) ?? 999) - (ordem.get(b.id) ?? 999) || a.name.localeCompare(b.name, 'pt-BR'));
   }, [projects, projectDisplays, unidades, versoes, visita?.projectId]);
 
-  // Corretores: os do cadastro do CV, os do painel (reservas) e os já usados em propostas.
-  const corretores = useMemo(() => {
-    const m = new Map<string, string>();
-    const doCadastro = (corretoresCv ?? []).map(c => ({ corretor: c.nome }));
-    for (const p of [...doCadastro, ...(cv?.reservas ?? []), ...propostas]) {
-      const c = nomeProprio(p.corretor);
-      if (c && !m.has(chave(c))) m.set(chave(c), c);
-    }
-    return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [cv, corretoresCv, propostas]);
-
   const idadeNum = idade.trim() ? Number(idade) : null;
   const pendencia =
     !data ? 'Informe o dia da visita.'
@@ -133,7 +120,8 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
     const dados = {
       projectId: interesse === 'especifico' ? projectId : null,
       cliente: cliente.trim(),
-      corretor: corretor.trim(),
+      corretor: corretor.nome.trim(),
+      corretorId: corretor.id,
       imobiliaria: visita?.imobiliaria ?? null,
       data,
       visita: {
@@ -207,10 +195,9 @@ export default function VisitaModal({ projects, projectDisplays, unidades, verso
                 <input type="time" className={`${campoCls} tabular-nums`} value={hora} onChange={e => setHora(e.target.value)} />
               </Campo>
               <Campo label="Atendido por">
-                <SelectLista
-                  value={corretor} onChange={setCorretor}
-                  opcoes={corretores.map(c => ({ value: c, label: c }))}
-                  placeholder="Corretor (opcional)" criar="Adicionar corretor" textoVazio="Nenhum corretor cadastrado."
+                <SeletorCorretor
+                  id={corretor.id} nome={corretor.nome} onChange={setCorretor}
+                  corretores={corretoresCv} placeholder="Corretor (opcional)"
                 />
               </Campo>
             </div>
