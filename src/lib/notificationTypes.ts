@@ -66,6 +66,12 @@ export const NOTIFICATION_GROUPS: NotificationTypeGroup[] = [
     ],
   },
   {
+    label: 'Tabela de Vendas',
+    types: [
+      { type: 'reajuste_incc', label: 'Reajuste INCC-DI aguardando minha decisão' },
+    ],
+  },
+  {
     label: 'Programa de Parceiros',
     types: [
       { type: 'gam_resgate', label: 'Resgates de prêmios: novo pedido, mensagem do corretor e cancelamento' },

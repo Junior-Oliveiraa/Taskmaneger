@@ -23,6 +23,7 @@ import BarraFiltros from './inbox/BarraFiltros';
 import CabecalhoLista from './inbox/CabecalhoLista';
 import { aprovarTitulo, reprovarTitulo, notificacaoAlcada, alcadaResponsibleId } from '../lib/siengeHelpers';
 import { solicitarAberturaResgate } from '../lib/gamificacao';
+import { abrirReajuste } from '../lib/reajusteTema';
 
 // ─── Constantes visuais ──────────────────────────────────────────────
 
@@ -324,6 +325,7 @@ export default function InboxView({
     if (aba === 'pendentes' && n.status === 'unread') markAsRead(n.id);
     if (n.siengeTitleId && !n.taskId) { onOpenSiengeTitle?.(n.siengeTitleId); return; }
     if (n.type === 'gam_resgate' && n.targetId) { solicitarAberturaResgate(n.targetId); return; }
+    if (n.type === 'reajuste_incc' && n.targetId) { abrirReajuste(n.targetId); return; }
     const task = n.taskId ? tarefaPorId.get(n.taskId) : undefined;
     if (!task) return;
     onSelectTask(task);
@@ -347,7 +349,7 @@ export default function InboxView({
 
   const podeAbrir = (it: ItemInbox) =>
     !!(it.n.taskId && tarefaPorId.get(it.n.taskId)) || !!(it.n.siengeTitleId && !it.n.taskId && onOpenSiengeTitle)
-    || !!(it.n.type === 'gam_resgate' && it.n.targetId);
+    || !!((it.n.type === 'gam_resgate' || it.n.type === 'reajuste_incc') && it.n.targetId);
 
   // ── Seleção ──
   const alternarSelecao = (ids: string[]) => setSelecionados(prev => {

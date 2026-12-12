@@ -45,6 +45,7 @@ export const TIPO_PARA_CHIP: Record<AppNotification['type'], FiltroTipo> = {
   predecessor_done: 'atualizacoes',
   predecessor_late: 'prazos',
   gam_resgate: 'atualizacoes',
+  reajuste_incc: 'aprovacoes',
 };
 
 export interface TarefaRef { title: string; projectId?: string }

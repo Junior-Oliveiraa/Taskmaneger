@@ -11,6 +11,8 @@
 //  - proposta_contra     -> card PNG para o responsável (Diretor fez contra proposta)
 //  - gam_corretor        -> texto pronto para o corretor (Programa de Parceiros)
 //  - gam_equipe          -> texto pronto para a equipe (novo resgate)
+//  - reajuste            -> texto pronto do reajuste INCC-DI; com ref_id (a
+//                           sugestão), leva o link da página /reajuste/<id>
 //                           Os cards são gerados pelo orbit-render na mesma VPS,
 //                           na hora do envio, com os dados atuais.
 //
@@ -105,7 +107,13 @@ function buildGamText(kind: string, message: string): string {
   return link ? `${message.trim()}\n\n${link}` : message.trim();
 }
 
-const pctBR = (v: number | null | undefined) =>
+/** Reajuste INCC-DI: texto pronto (reajuste_avisar) + link da página da sugestão. */
+function buildReajusteText(message: string, solicitacaoId: string | null): string {
+  const link = APP_URL && solicitacaoId ? `${APP_URL.replace(/\/+$/, '')}/reajuste/${solicitacaoId}` : '';
+  return link ? `${message.trim()}\n${link}` : message.trim();
+}
+
+const pctBR =(v: number | null | undefined) =>
   Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 
 function dataBR(s: string | null | undefined): string | undefined {
@@ -286,6 +294,8 @@ serve(async (req: Request) => {
           });
         } else if (row.kind === 'gam_corretor' || row.kind === 'gam_equipe') {
           enviada = await evo(cfg, '/message/sendText', { number, text: buildGamText(row.kind, row.message) });
+        } else if (row.kind === 'reajuste') {
+          enviada = await evo(cfg, '/message/sendText', { number, text: buildReajusteText(row.message, row.ref_id) });
         } else {
           enviada = await evo(cfg, '/message/sendText', { number, text: buildAlcadaText(row.message) });
         }

@@ -5,6 +5,7 @@ import LimiteDeErro from './components/LimiteDeErro';
 
 import { LP_CORRETOR_BASE_PATH, LP_VALIDACAO_BASE_PATH, aplicarTemaLp, temaLpSalvo } from './lib/lpCorretor';
 import { PARCEIROS_BASE_PATH } from './lib/gamCorretor';
+import { temaReajusteSalvo } from './lib/reajusteTema';
 
 // Carregados sob demanda para que os dois lados não paguem o bundle do outro —
 // a LP é aberta no celular do corretor e não pode arrastar junto os providers,
@@ -13,6 +14,7 @@ const AppRoot = lazy(() => import('./AppRoot'));
 const LpCorretorPage = lazy(() => import('./components/LpCorretorPage'));
 const VisitaPublicaPage = lazy(() => import('./components/VisitaPublicaPage'));
 const ParceirosPage = lazy(() => import('./components/parceiros/ParceirosPage'));
+const ReajustePage = lazy(() => import('./components/reajuste/ReajustePage'));
 
 // Rota pública da LP do Corretor (/tabela/<slug>): renderizada fora do
 // AuthProvider e de todo o resto do app, então quem abre o link não carrega —
@@ -35,6 +37,10 @@ const lpToken = segmentoDaRota(LP_VALIDACAO_BASE_PATH);
 // /visita/<token>: cadastro de visitas das recepcionistas, também fora do app interno.
 const visitaToken = segmentoDaRota('/visita'); // = VISITA_BASE_PATH (lib/visitaPublica)
 
+// /reajuste/<id>: aprovação do reajuste INCC-DI, aberta pelo link do WhatsApp.
+// Usa o login do Orbit, mas fica fora do app interno (leve no celular).
+const reajusteId = segmentoDaRota('/reajuste'); // = REAJUSTE_BASE_PATH (lib/reajusteIncc)
+
 // /programadeparceiros: página do corretor no Programa de Parceiros (gamificação),
 // com cliente Supabase e sessão próprios — também fora do app interno.
 const ehParceiros = (() => {
@@ -49,6 +55,8 @@ const ehParceiros = (() => {
 if (lpSlug || lpToken) aplicarTemaLp(temaLpSalvo());
 // A página de visitas é sempre escura (visual da marca, sem botão de tema).
 if (visitaToken) aplicarTemaLp('escuro');
+// A página do reajuste abre escura por padrão; o botão de tema dela grava a escolha.
+if (reajusteId) aplicarTemaLp(temaReajusteSalvo());
 // O Programa de Parceiros segue o visual claro da LP institucional (estiloLp).
 if (ehParceiros) aplicarTemaLp('claro');
 
@@ -67,6 +75,7 @@ createRoot(document.getElementById('root')!).render(
       {lpSlug ? <LpCorretorPage slug={lpSlug} />
         : lpToken ? <LpCorretorPage validacaoToken={lpToken} />
         : visitaToken ? <VisitaPublicaPage token={visitaToken} />
+        : reajusteId ? <ReajustePage id={reajusteId} />
         : ehParceiros ? <ParceirosPage />
         : <LimiteDeErro><AppRoot /></LimiteDeErro>}
     </Suspense>

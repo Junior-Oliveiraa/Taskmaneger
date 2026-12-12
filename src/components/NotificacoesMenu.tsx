@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell, Clock, Star, Archive, CalendarClock, UserPlus, MessageSquare, Eye, Check,
-  RefreshCw, AtSign, ArrowRight, AlertTriangle, Gift,
+  RefreshCw, AtSign, ArrowRight, AlertTriangle, Gift, TrendingUp,
 } from 'lucide-react';
+import { abrirReajuste } from '../lib/reajusteTema';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { Task, AppNotification } from '../types';
@@ -33,6 +34,7 @@ const ICONE: Partial<Record<AppNotification['type'], typeof Bell>> = {
   predecessor_late: CalendarClock,
   chat_mention: AtSign,
   gam_resgate: Gift,
+  reajuste_incc: TrendingUp,
 };
 
 /** Notificações do usuário ainda não arquivadas, e quantas não lidas. */
@@ -90,9 +92,10 @@ export function ListaNotificacoes({ lista, tasks, onSelectTask, className = '' }
               type="button"
               onClick={() => {
                 if (n.type === 'gam_resgate' && n.targetId) solicitarAberturaResgate(n.targetId);
+                else if (n.type === 'reajuste_incc' && n.targetId) abrirReajuste(n.targetId);
                 else if (task) onSelectTask(task);
               }}
-              disabled={!task && !(n.type === 'gam_resgate' && n.targetId)}
+              disabled={!task && !((n.type === 'gam_resgate' || n.type === 'reajuste_incc') && n.targetId)}
               className={`flex-1 min-w-0 flex items-start gap-3 text-left rounded-md px-2 py-2 disabled:cursor-default ${FOCO}`}
             >
               <span className={`relative mt-0.5 size-7 shrink-0 inline-flex items-center justify-center rounded-lg border ${
