@@ -12,3 +12,6 @@ public/version.json
 
 # Planilhas exportadas com nome de comprador (repositorio publico)
 assets/flow-tabela-vendas*.csv
+
+# Supabase CLI: aviso de versão nova, muda a cada uso
+supabase/.temp/cli-latest
