@@ -1,6 +1,6 @@
 import { LpCorretorImovel, LpCorretorPlanta, LpCorretorPublicColuna, LpCorretorPublicData, LpCorretorPublicUnidade } from '../types';
 import { LP_SITUACAO_LABELS, LpColunaEntry, mergeLpColunas, valorNumerico } from './lpCorretor';
-import { colunaAreaDe, normalizarRotulo, ROTULO_PREFIX } from './tabelaAgrupada';
+import { colunaAreaDe, normalizarRotulo, ROTULO_PREFIX, semPercentual } from './tabelaAgrupada';
 
 // Tabela Corretor agrupada: a RPC entrega cada empreendimento reunido inteiro,
 // com a configuração da LP dele (ver migrations 20261201213610 e
@@ -60,12 +60,13 @@ function colunasDaLinha(membros: LpCorretorPublicData[], membroDe: Map<string, M
     const naLinha = new Set<string>(m.config.colunasLinha || []);
     for (const e of mergeLpColunas(m.colunas, m.regras)) {
       if (area && e.id === area.key) continue;
-      const rotulo = normalizarRotulo(e.label);
+      const nomeBase = semPercentual(e.label);
+      const rotulo = normalizarRotulo(nomeBase);
       if (!rotulo) continue;
       const id = `${ROTULO_PREFIX}${rotulo}`;
       let c = porRotulo.get(id);
       if (!c) {
-        c = { id, label: e.label.trim(), tipo: e.tipo, leitores: new Map() };
+        c = { id, label: nomeBase, tipo: e.tipo, leitores: new Map() };
         porRotulo.set(id, c);
       }
       if (naLinha.has(e.id) && !c.leitores.has(m.projeto.id)) c.leitores.set(m.projeto.id, e);

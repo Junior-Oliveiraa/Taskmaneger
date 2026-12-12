@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
-import { SiengeCalculoRegra, SiengeColunaTipo, SiengeTabelaVendaColuna, SiengeTabelaVendaUnidade, SiengeValidacao, SiengeVendaSituacao } from '../types';
+import { semPercentual } from './tabelaAgrupada';
+import { SiengeCalculoRegra,SiengeColunaTipo, SiengeTabelaVendaColuna, SiengeTabelaVendaUnidade, SiengeValidacao, SiengeVendaSituacao } from '../types';
 
 export const SITUACAO_LABELS: Record<SiengeVendaSituacao, string> = {
   disponivel: 'Disponível',
@@ -336,7 +337,7 @@ export function parseSiengeVendasRows(
 
   const header = rows[0].map(h => h.trim());
   const dataRows = rows.slice(1);
-  const regraTitulosNorm = new Set(existingRegraTitulos.map(normalize));
+  const regraTitulosNorm = new Set(existingRegraTitulos.map(t => normalize(semPercentual(t))));
   const existingByUnidade = new Map(existingUnidades.map(u => [normalize(u.unidade), u]));
 
   type ColEntry =

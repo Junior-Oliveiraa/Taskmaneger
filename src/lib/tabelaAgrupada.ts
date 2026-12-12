@@ -19,6 +19,11 @@ export function normalizarRotulo(label: string): string {
     .toLowerCase();
 }
 
+/** Tira o "(15%)" que o banco acrescenta ao título das regras: "Sinal (15%)" → "Sinal". */
+export function semPercentual(label: string): string {
+  return label.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*%\s*\)\s*$/, '').trim();
+}
+
 interface ColunaBase {
   key: string;
   label: string;
