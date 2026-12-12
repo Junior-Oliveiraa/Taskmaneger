@@ -6,6 +6,7 @@ import { LpCorretorConfig, Project, SiengeTabelaVendaVersao, SiengeTabelaVendaCo
 
 import SiengeVendasTable from './SiengeVendasTable';
 import LpCorretorConfigPanel from './LpCorretorConfigPanel';
+import AprovadoresIncc from './reajuste/AprovadoresIncc';
 import { usePermissoes } from '../lib/permissoes';
 import { ColunaOuRegra, calcValidacaoParcelas, calcValidacaoValorUnidade, colunaBaseLabel, baseReajustavel, exportSiengeVendasCsv, formatCurrencyInput, getColunaBaseValue, getMargem, isDiferencaOk, MARGEM_VALOR_TABELA_KEY, margemEfetiva, mergeColunasRegras, parseCurrencyInput, parseSiengeVendasCsv, parseSiengeVendasXlsx, REGRA_KEY_PREFIX, REGRA_VINCULO_PREFIX, unidadeValidacaoPendente } from '../lib/siengeVendasTabela';
 
@@ -2923,6 +2924,7 @@ export default function SiengeVendasModal({
                   {' '}Um backup da tabela é gravado antes da alteração e fica disponível no Histórico de Revisões.
                   A LP do Corretor só passa a exibir os novos valores depois de aprovada em "Tabela Corretor".
                 </p>
+                {isAdmin && <AprovadoresIncc />}
               </div>
             )}
 

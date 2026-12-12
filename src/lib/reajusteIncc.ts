@@ -59,6 +59,27 @@ export interface SolicitacaoReajuste {
   itens: ItemReajuste[];
 }
 
+// ─── Aprovadores (painel Reajuste da Tabela de Vendas, só administrador) ───
+
+export interface AprovadorReajuste { user_id: string; nome: string; ativo: boolean; teste: boolean; tem_telefone: boolean }
+export interface UsuarioCandidato { id: string; nome: string; tem_telefone: boolean }
+
+export async function carregarAprovadores() {
+  const { data, error } = await supabase.rpc('reajuste_aprovadores_painel');
+  if (error) throw new Error(error.message);
+  return data as { aprovadores: AprovadorReajuste[]; usuarios: UsuarioCandidato[] };
+}
+
+export async function salvarAprovador(userId: string, ativo: boolean, teste: boolean) {
+  const { error } = await supabase.rpc('reajuste_aprovador_salvar', { p_user: userId, p_ativo: ativo, p_teste: teste });
+  if (error) throw new Error(error.message);
+}
+
+export async function removerAprovador(userId: string) {
+  const { error } = await supabase.rpc('reajuste_aprovador_remover', { p_user: userId });
+  if (error) throw new Error(error.message);
+}
+
 export async function adiarAviso(id: string, data: string) {
   const { error } = await supabase.rpc('reajuste_adiar', { p_id: id, p_data: data });
   if (error) throw new Error(error.message);
