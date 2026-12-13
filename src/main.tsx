@@ -15,6 +15,7 @@ const LpCorretorPage = lazy(() => import('./components/LpCorretorPage'));
 const VisitaPublicaPage = lazy(() => import('./components/VisitaPublicaPage'));
 const ParceirosPage = lazy(() => import('./components/parceiros/ParceirosPage'));
 const ReajustePage = lazy(() => import('./components/reajuste/ReajustePage'));
+const PesquisaPublicaPage = lazy(() => import('./components/pesquisa/PesquisaPublicaPage'));
 
 // Rota pública da LP do Corretor (/tabela/<slug>): renderizada fora do
 // AuthProvider e de todo o resto do app, então quem abre o link não carrega —
@@ -41,6 +42,10 @@ const visitaToken = segmentoDaRota('/visita'); // = VISITA_BASE_PATH (lib/visita
 // Usa o login do Orbit, mas fica fora do app interno (leve no celular).
 const reajusteId = segmentoDaRota('/reajuste'); // = REAJUSTE_BASE_PATH (lib/reajusteIncc)
 
+// /pesquisa/<token>: pesquisa de satisfação do Sucesso do Cliente, sem login e
+// fora do app interno (= PESQUISA_BASE_PATH em lib/scPesquisaPublica).
+const pesquisaToken = segmentoDaRota('/pesquisa');
+
 // /programadeparceiros: página do corretor no Programa de Parceiros (gamificação),
 // com cliente Supabase e sessão próprios — também fora do app interno.
 const ehParceiros = (() => {
@@ -59,6 +64,8 @@ if (visitaToken) aplicarTemaLp('escuro');
 if (reajusteId) aplicarTemaLp(temaReajusteSalvo());
 // O Programa de Parceiros segue o visual claro da LP institucional (estiloLp).
 if (ehParceiros) aplicarTemaLp('claro');
+// A pesquisa segue a mesma linha clara do Programa de Parceiros.
+if (pesquisaToken) aplicarTemaLp('claro');
 
 // A meta viewport NÃO é alterada aqui de propósito. Acrescentar
 // `viewport-fit=cover` por JavaScript depois do carregamento fazia o Samsung
@@ -76,6 +83,7 @@ createRoot(document.getElementById('root')!).render(
         : lpToken ? <LpCorretorPage validacaoToken={lpToken} />
         : visitaToken ? <VisitaPublicaPage token={visitaToken} />
         : reajusteId ? <ReajustePage id={reajusteId} />
+        : pesquisaToken ? <PesquisaPublicaPage token={pesquisaToken} />
         : ehParceiros ? <ParceirosPage />
         : <LimiteDeErro><AppRoot /></LimiteDeErro>}
     </Suspense>

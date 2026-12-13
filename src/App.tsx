@@ -41,6 +41,7 @@ import { startVersionWatcher } from './lib/versionCheck';
 import { usePermissoes, Modulo, MODULOS_COMERCIAL } from './lib/permissoes';
 import { solicitarAberturaTitulo } from './lib/siengeHelpers';
 import { EVENTO_ABRIR_RESGATE } from './lib/gamificacao';
+import { EVENTO_ABRIR_SC, solicitarAberturaSc } from './lib/sucessoCliente';
 import { telaInicial, useHistoricoInbox } from './lib/historicoInbox';
 
 import Sidebar from './components/Sidebar';
@@ -80,6 +81,7 @@ const DashboardView = lazy(() => import('./components/DashboardView'));
 const RedeSocialView = lazy(() => import('./components/redeSocial/RedeSocialView'));
 const ProjetosView = lazy(() => import('./components/marketing/ProjetosView'));
 const GamificacaoView = lazy(() => import('./components/gamificacao/GamificacaoView'));
+const SucessoClienteView = lazy(() => import('./components/sucessoCliente/SucessoClienteView'));
 
 /** Módulo(s) que liberam cada tela. Telas fora do mapa são de todos. */
 const MODULOS_DA_TELA: Partial<Record<ViewType, Modulo[]>> = {
@@ -95,6 +97,7 @@ const MODULOS_DA_TELA: Partial<Record<ViewType, Modulo[]>> = {
   comercial: MODULOS_COMERCIAL,
   dashboard: ['analytics'],
   gamificacao: ['gamificacao'],
+  sucesso_cliente: ['sucesso_cliente', 'sucesso_cliente_indicadores'],
 };
 
 // Espelha o breakpoint `nbs` do index.css (largura < 1280px). Manter os dois
@@ -159,6 +162,8 @@ export default function App() {
   useHistoricoInbox(activeView, setActiveView);
   const [activeTaskViewType, setActiveTaskViewType] = useState<'board' | 'list'>('board');
   const [comercialTab, setComercialTab] = useState<ComercialTab>('vendas_dashboard');
+  // Item do menu do Sucesso do Cliente em destaque (Clientes ou Indicadores).
+  const [scItem, setScItem] = useState<'sc_clientes' | 'sc_indicadores'>('sc_clientes');
   // Menu Marketing: vista das telas de tarefas (Minhas tarefas / projeto aberto)
   // e o projeto aberto dentro de Projetos (null = lista de projetos).
   const [modoTarefas, setModoTarefas] = useState<ModoTarefas>('board');
@@ -1189,6 +1194,13 @@ export default function App() {
     return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, abrirResgate);
   });
 
+  // Notificação do Sucesso do Cliente (pendência ou tratativa): abre a seção; a tela escolhe a aba.
+  useEffect(() => {
+    const abrirSucessoCliente = () => { if (podeVerTela('sucesso_cliente')) setActiveView('sucesso_cliente'); };
+    window.addEventListener(EVENTO_ABRIR_SC, abrirSucessoCliente);
+    return () => window.removeEventListener(EVENTO_ABRIR_SC, abrirSucessoCliente);
+  });
+
   // Update selectedTask details live when the database copies alter.
   // Briefings are NOT in the list fetch — preserve them from the previous state.
   useEffect(() => {
@@ -1707,6 +1719,8 @@ export default function App() {
       case 'propostas': setComercialTab('propostas'); setActiveView('comercial'); break;
       case 'tabelas_vendas': setComercialTab('vendas'); setActiveView('comercial'); break;
       case 'gamificacao': setActiveView('gamificacao'); break;
+      case 'sc_clientes': setScItem('sc_clientes'); setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'clientes' }); break;
+      case 'sc_indicadores': setScItem('sc_indicadores'); setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'painel' }); break;
       case 'dashboard_comercial': {
         if (!ABAS_GRUPO_DASHBOARD.includes(comercialTab)) {
           const primeira = ABAS_GRUPO_DASHBOARD.find(a => abasComercial.includes(a));
@@ -1735,6 +1749,7 @@ export default function App() {
       case 'dashboard': return 'analytics';
       case 'crm': return 'leads';
       case 'gamificacao': return 'gamificacao';
+      case 'sucesso_cliente': return permissoes.pode('sucesso_cliente') ? scItem : 'sc_indicadores';
       case 'comercial':
         return comercialTab === 'propostas' ? 'propostas'
           : comercialTab === 'vendas' ? 'tabelas_vendas'
@@ -2391,6 +2406,8 @@ export default function App() {
           )}
 
           {activeView === 'gamificacao' && podeVerTela('gamificacao') && <GamificacaoView />}
+
+          {activeView === 'sucesso_cliente' && podeVerTela('sucesso_cliente') && <SucessoClienteView />}
 
           {activeView === 'dashboard' && (
             <DashboardView

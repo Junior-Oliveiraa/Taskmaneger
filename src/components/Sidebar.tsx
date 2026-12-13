@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
-  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, Trophy, LucideIcon,
+  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, Trophy, HeartHandshake, Gauge, LucideIcon,
 } from 'lucide-react';
 import { Task, Project } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -88,6 +88,13 @@ export default function Sidebar({
         { id: 'dashboard_comercial', label: 'Dashboard Comercial', icon: LineChart, visivel: podeAlgum(['comercial_dashboard', 'comercial_movimentos']) },
         { id: 'tabelas_vendas', label: 'Tabelas de Vendas', icon: Table2, visivel: pode('comercial_tabela') },
         { id: 'gamificacao', label: 'Gamificação', icon: Trophy, visivel: podeVerGamificacao(permissoes) },
+      ],
+    },
+    {
+      titulo: 'Sucesso do Cliente',
+      itens: [
+        { id: 'sc_clientes', label: 'Clientes', icon: HeartHandshake, visivel: pode('sucesso_cliente') },
+        { id: 'sc_indicadores', label: 'Indicadores', icon: Gauge, visivel: podeAlgum(['sucesso_cliente', 'sucesso_cliente_indicadores']) },
       ],
     },
     {

@@ -11,7 +11,7 @@ import { useAuth } from '../context/AuthContext';
 
 // 'sem_acesso': perfil com que toda conta nasce (migração 20261128120000). Não
 // tem linha na matriz e não é atribuível pela tela de Usuários.
-export type Perfil = 'administrador' | 'master' | 'analista' | 'assistente' | 'financeiro' | 'consultoria' | 'sem_acesso';
+export type Perfil = 'administrador' | 'master' | 'analista' | 'assistente' | 'financeiro' | 'consultoria' | 'sucesso_cliente' | 'diretoria' | 'sem_acesso';
 export type PerfilConfiguravel = Exclude<Perfil, 'administrador' | 'sem_acesso'>;
 export type Nivel = 'nenhum' | 'ver' | 'editar';
 
@@ -26,7 +26,9 @@ export type Modulo =
   | 'comercial_tabela'
   | 'comercial_dashboard'
   | 'analytics'
-  | 'gamificacao';
+  | 'gamificacao'
+  | 'sucesso_cliente'
+  | 'sucesso_cliente_indicadores';
 
 export const PERFIS: { id: Perfil; label: string; descricao: string }[] = [
   { id: 'administrador', label: 'Administrador', descricao: 'Acesso total, incluindo usuários, permissões e ações críticas.' },
@@ -35,13 +37,15 @@ export const PERFIS: { id: Perfil; label: string; descricao: string }[] = [
   { id: 'assistente',    label: 'Assistente',    descricao: 'Acesso definido pelo administrador.' },
   { id: 'financeiro',    label: 'Financeiro',    descricao: 'Acesso definido pelo administrador.' },
   { id: 'consultoria',   label: 'Consultoria',   descricao: 'Somente leitura: vê os módulos liberados, não altera nada.' },
+  { id: 'sucesso_cliente', label: 'Sucesso do cliente', descricao: 'Clientes do pós-venda, pesquisas de satisfação e tratativas.' },
+  { id: 'diretoria',     label: 'Diretoria',     descricao: 'Somente leitura dos indicadores, sem dados pessoais dos clientes.' },
   { id: 'sem_acesso',    label: 'Sem acesso',    descricao: 'Conta criada fora da tela de Usuários. Não acessa nenhum módulo até o administrador definir o perfil.' },
 ];
 
-export const PERFIS_CONFIGURAVEIS: PerfilConfiguravel[] = ['master', 'analista', 'assistente', 'financeiro', 'consultoria'];
+export const PERFIS_CONFIGURAVEIS: PerfilConfiguravel[] = ['master', 'analista', 'assistente', 'financeiro', 'consultoria', 'sucesso_cliente', 'diretoria'];
 
 /** Perfis que nunca recebem "Editar" (o banco também recusa). */
-export const PERFIS_SOMENTE_LEITURA: PerfilConfiguravel[] = ['consultoria'];
+export const PERFIS_SOMENTE_LEITURA: PerfilConfiguravel[] = ['consultoria', 'diretoria'];
 
 export const rotuloPerfil = (p?: string | null) => PERFIS.find(x => x.id === p)?.label ?? 'Assistente';
 
@@ -57,6 +61,8 @@ export const MODULOS: { id: Modulo; grupo: string; label: string; descricao: str
   { id: 'comercial_dashboard',  grupo: 'Comercial',  label: 'Dashboard',          descricao: 'Desempenho, metas comerciais e relatórios.' },
   { id: 'gamificacao',          grupo: 'Comercial',  label: 'Gamificação',        descricao: 'Programa de prêmios dos corretores: campanhas, participantes, pontos e resgates.' },
   { id: 'analytics',            grupo: 'Análise',    label: 'Analytics',          descricao: 'Painel analítico de produtividade.' },
+  { id: 'sucesso_cliente',      grupo: 'Sucesso do Cliente', label: 'Clientes e pesquisas', descricao: 'Clientes do pós-venda (com contatos), pesquisas, envios e tratativas.' },
+  { id: 'sucesso_cliente_indicadores', grupo: 'Sucesso do Cliente', label: 'Indicadores', descricao: 'NPS, CSAT, CES e relatórios agregados, sem dados pessoais.' },
 ];
 
 /** Ações que nenhum perfil recebe: só o administrador executa. */
@@ -79,7 +85,7 @@ export type MatrizPermissoes = Record<PerfilConfiguravel, Partial<Record<Modulo,
 export async function fetchMatrizPermissoes(): Promise<MatrizPermissoes> {
   const { data, error } = await supabase.from('perfis_permissoes').select('perfil, modulo, nivel');
   if (error) throw new Error(`[Permissões] carregar: ${error.message}`);
-  const matriz: MatrizPermissoes = { master: {}, analista: {}, assistente: {}, financeiro: {}, consultoria: {} };
+  const matriz: MatrizPermissoes = { master: {}, analista: {}, assistente: {}, financeiro: {}, consultoria: {}, sucesso_cliente: {}, diretoria: {} };
   for (const r of data || []) {
     if (r.perfil in matriz) matriz[r.perfil as PerfilConfiguravel][r.modulo as Modulo] = r.nivel as Nivel;
   }

@@ -150,7 +150,7 @@ export interface AppNotification {
   actorId: string;
   taskId?: string;
   siengeTitleId?: string;
-  type: 'task_assigned' | 'task_deleted' | 'status_changed' | 'assignee_replaced' | 'properties_changed' | 'feedback_received' | 'rejected' | 'review_requested' | 'approved' | 'reminder' | 'deadline' | 'deadline_changed' | 'deadline_change_requested' | 'deadline_change_rejected' | 'approval_pending' | 'chat_mention' | 'alcada_pending' | 'predecessor_done' | 'predecessor_late' | 'gam_resgate' | 'reajuste_incc';
+  type: 'task_assigned' | 'task_deleted' | 'status_changed' | 'assignee_replaced' | 'properties_changed' | 'feedback_received' | 'rejected' | 'review_requested' | 'approved' | 'reminder' | 'deadline' | 'deadline_changed' | 'deadline_change_requested' | 'deadline_change_rejected' | 'approval_pending' | 'chat_mention' | 'alcada_pending' | 'predecessor_done' | 'predecessor_late' | 'gam_resgate' | 'reajuste_incc' | 'sc_pendencia' | 'sc_tratativa';
   status: 'unread' | 'read' | 'viewed' | 'postponed' | 'important';
   createdAt: string;
   viewedAt?: string;
@@ -334,7 +334,7 @@ export interface Project {
   terceiros?: boolean;
 }
 
-export type ViewType = 'home' | 'crm' | 'inbox' | 'tasks_board' | 'tasks_list' | 'projects' | 'calendar' | 'settings' | 'sienge' | 'comercial' | 'dashboard' | 'rede_social' | 'my_tasks' | 'marketing_projetos' | 'gamificacao';
+export type ViewType = 'home' | 'crm' | 'inbox' | 'tasks_board' | 'tasks_list' | 'projects' | 'calendar' | 'settings' | 'sienge' | 'comercial' | 'dashboard' | 'rede_social' | 'my_tasks' | 'marketing_projetos' | 'gamificacao' | 'sucesso_cliente';
 
 export type SiengeStatus = 'a_lancar' | 'aprovacao_1' | 'aprovacao_2' | 'aprovacao_3' | 'aguardando_pagamento' | 'recusados' | 'pago';
 

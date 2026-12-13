@@ -16,6 +16,9 @@ export type NavItemId =
   | 'dashboard_comercial'
   | 'tabelas_vendas'
   | 'gamificacao'
+  // Sucesso do Cliente
+  | 'sc_clientes'
+  | 'sc_indicadores'
   // Financeiro
   | 'titulos'
   | 'cartao'

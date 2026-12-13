@@ -46,6 +46,8 @@ export const TIPO_PARA_CHIP: Record<AppNotification['type'], FiltroTipo> = {
   predecessor_late: 'prazos',
   gam_resgate: 'atualizacoes',
   reajuste_incc: 'aprovacoes',
+  sc_pendencia: 'prazos',
+  sc_tratativa: 'prazos',
 };
 
 export interface TarefaRef { title: string; projectId?: string }
@@ -156,6 +158,9 @@ export function categoriaDe(n: AppNotification): CategoriaIcone {
     case 'task_assigned':
     case 'assignee_replaced':
       return 'atribuicao';
+    case 'sc_tratativa':
+      // "...tratativa com prazo vencido" × nova / passada para você.
+      return /vencid/i.test(n.message) ? 'prazo_atrasado' : 'atribuicao';
     default:
       return 'status';
   }

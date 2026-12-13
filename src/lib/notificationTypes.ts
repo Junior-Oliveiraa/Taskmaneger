@@ -72,6 +72,13 @@ export const NOTIFICATION_GROUPS: NotificationTypeGroup[] = [
     ],
   },
   {
+    label: 'Sucesso do Cliente',
+    types: [
+      { type: 'sc_pendencia', label: 'Datas de vistoria e entrega das chaves para preencher (lembrete diário)' },
+      { type: 'sc_tratativa', label: 'Tratativa nova, passada para mim ou com prazo vencido' },
+    ],
+  },
+  {
     label: 'Programa de Parceiros',
     types: [
       { type: 'gam_resgate', label: 'Resgates de prêmios: novo pedido, mensagem do corretor e cancelamento' },
