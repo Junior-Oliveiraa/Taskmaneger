@@ -125,7 +125,11 @@ serve(async (req: Request) => {
   const { usuario, negado } = await quemChamou(req);
   if (negado) return json({ ok: false, erro: 'Seu perfil não pode sincronizar o Sucesso do Cliente.' }, 403);
 
-  const { data: anterior } = await db.from('sc_sync').select('iniciado_em').eq('id', 'default').maybeSingle();
+  const { data: anterior } = await db.from('sc_sync').select('iniciado_em, desativada').eq('id', 'default').maybeSingle();
+  // Integração desativada no Orbit (migração 20261213300000): não busca nada no CV.
+  if (anterior?.desativada) {
+    return json({ ignorado: true, motivo: 'A integração com o CV está desativada. Nada foi buscado no CV.' });
+  }
   if (anterior?.iniciado_em && Date.now() - new Date(anterior.iniciado_em).getTime() < INTERVALO_MINIMO_MS) {
     return json({ ignorado: true, motivo: 'Uma sincronização começou há menos de 10 minutos. Aguarde e atualize a tela.' });
   }

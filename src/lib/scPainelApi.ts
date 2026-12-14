@@ -3,7 +3,7 @@
 import { supabase } from './supabase';
 import { CHAVE_SC } from './sucessoClienteApi';
 import {
-  COLUNAS_METRICAS, descreverFiltros, paraCsv, tabelaComparativo, tabelaMensal, tabelaRespostas, valoresMetricas,
+  AVISO_FICTICIOS, COLUNAS_METRICAS, descreverFiltros, nomeArquivoPainel, paraCsv, tabelaComparativo, tabelaMensal, tabelaRespostas, valoresMetricas,
   type Celula, type DadosPainel, type FiltrosPainel, type LinhaRelatorio, type Painel,
 } from './scPainel';
 
@@ -11,6 +11,7 @@ export const CHAVE_PAINEL = [...CHAVE_SC, 'painel'] as const;
 
 const paraRpc = (f: FiltrosPainel) => ({
   de: f.de, ate: f.ate, empreendimentos: f.empreendimentos, pesquisas: f.pesquisas, fases: f.fases,
+  ficticios: !!f.ficticios,
 });
 
 /** Só números agregados: liberado também para quem tem apenas os Indicadores (Diretoria). */
@@ -71,7 +72,7 @@ export async function baixarExcel(p: Painel, dados: DadosPainel, f: FiltrosPaine
   folha('Por pesquisa', tabelaComparativo(p, 'pesquisa'));
   folha('Por fase', tabelaComparativo(p, 'fase'));
   if (respostas) folha('Respostas', tabelaRespostas(respostas));
-  XLSX.writeFile(wb, `sucesso-do-cliente-${hojeArquivo()}.xlsx`);
+  XLSX.writeFile(wb, `${nomeArquivoPainel('sucesso-do-cliente', f)}-${hojeArquivo()}.xlsx`);
 }
 
 /** PDF do painel: só números (pode ser repassado à diretoria). */
@@ -86,7 +87,12 @@ export async function baixarPdf(p: Painel, dados: DadosPainel, f: FiltrosPainel)
   doc.setFontSize(9);
   doc.setTextColor(90);
   const linhasFiltro = [...descreverFiltros(f, dados.opcoes), `Gerado em ${new Date(dados.gerado_em).toLocaleString('pt-BR')}`];
-  linhasFiltro.forEach((t, i) => doc.text(t, M, 23 + i * 4.5));
+  linhasFiltro.forEach((t, i) => {
+    // O aviso de dados fictícios sai em vermelho, para não passar despercebido.
+    if (t === AVISO_FICTICIOS) doc.setTextColor(185, 28, 28);
+    else doc.setTextColor(90);
+    doc.text(t, M, 23 + i * 4.5);
+  });
   doc.setTextColor(0);
   let y = 23 + linhasFiltro.length * 4.5 + 3;
 
@@ -114,5 +120,5 @@ export async function baixarPdf(p: Painel, dados: DadosPainel, f: FiltrosPainel)
   doc.setTextColor(110);
   doc.text('NPS = % de promotores (9–10) − % de detratores (0–6). CSAT = % de notas 4–5. CES = média de 1 a 7. '
     + 'Taxa de resposta pelos convites do período. Respostas de teste não entram.', M, Math.min(y, 200));
-  doc.save(`sucesso-do-cliente-${hojeArquivo()}.pdf`);
+  doc.save(`${nomeArquivoPainel('sucesso-do-cliente', f)}-${hojeArquivo()}.pdf`);
 }

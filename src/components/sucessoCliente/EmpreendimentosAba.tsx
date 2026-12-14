@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, Loader2 } from 'lucide-react';
-import { BOTAO, CAB_TABELA, CARD, CAMPO, Carregando, LINHA, Vazio } from '../gamificacao/ui';
+import { BOTAO, CAB_TABELA, CARD, CAMPO, Carregando, LINHA, Vazio } from './kit';
 import { dataBr, inicioPendencias, reservaEncerrada } from '../../lib/sucessoCliente';
 import { salvarPrevisao, type EmpreendimentoLinha } from '../../lib/sucessoClienteApi';
 import { useBaseSc, useEmpreendimentosSc, useRecarregarSc } from './dados';
@@ -30,7 +30,16 @@ export default function EmpreendimentosAba({ podeEditar }: { podeEditar: boolean
     return <div className={CARD}><Vazio icone={Building2} titulo="Nenhum empreendimento ainda" texto="Eles aparecem com a primeira sincronização com o CV." /></div>;
   }
 
+  const semData = emps.data.filter(e => !e.data_prevista_entrega && (contagem.get(e.idempreendimento_cv)?.ativas ?? 0) > 0);
+
   return (
+    <div className="flex flex-col gap-3">
+    {semData.length > 0 && (
+      <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-body text-amber-200">
+        {semData.length === 1 ? '1 empreendimento tem' : `${semData.length} empreendimentos têm`} unidades vendidas e nenhuma data prevista de entrega:{' '}
+        {semData.map(e => e.nome).join(', ')}. Sem a data, as pendências de vistoria e chaves não abrem.
+      </div>
+    )}
     <div className={`${CARD} overflow-x-auto`}>
       <table className="w-full text-body">
         <thead>
@@ -43,14 +52,16 @@ export default function EmpreendimentosAba({ podeEditar }: { podeEditar: boolean
           </tr>
         </thead>
         <tbody>
-          {emps.data.map(e => <Linha key={e.idempreendimento_cv} e={e} c={contagem.get(e.idempreendimento_cv)} podeEditar={podeEditar} />)}
+          {emps.data.map(e => <Linha key={e.idempreendimento_cv} e={e} c={contagem.get(e.idempreendimento_cv)} podeEditar={podeEditar}
+            semData={semData.includes(e)} />)}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
 
-function Linha({ e, c, podeEditar }: { e: EmpreendimentoLinha; c?: { ativas: number; encerradas: number; entregues: number }; podeEditar: boolean }) {
+function Linha({ e, c, podeEditar, semData }: { e: EmpreendimentoLinha; c?: { ativas: number; encerradas: number; entregues: number }; podeEditar: boolean; semData: boolean }) {
   const recarregar = useRecarregarSc();
   const [data, setData] = useState(e.data_prevista_entrega ?? '');
   const [salvando, setSalvando] = useState(false);
@@ -89,6 +100,7 @@ function Linha({ e, c, podeEditar }: { e: EmpreendimentoLinha; c?: { ativas: num
             </button>
           )}
         </div>
+        {semData && !mudou && <div className="mt-1 text-caption text-amber-300">Sem data prevista de entrega</div>}
         {inicio && !mudou && <div className="mt-1 text-caption text-zinc-500">Pendências de vistoria e chaves a partir de {dataBr(inicio)}</div>}
         {erro && <div role="alert" className="mt-1 text-caption text-red-300">{erro}</div>}
       </td>

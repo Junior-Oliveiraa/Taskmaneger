@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
-import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CARD, CAMPO, Carregando, LINHA, LINK, Lista } from '../gamificacao/ui';
+import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CARD, CAMPO, Carregando, LINHA, LINK, Lista } from './kit';
 import { CHAVE_SC } from '../../lib/sucessoClienteApi';
 import {
   carregarConfigTratativas, carregarRegras, excluirRegra, salvarConfigTratativas, salvarRegra,
@@ -10,6 +10,7 @@ import {
   FASES_REGRA, PRAZO_PADRAO_HORAS, ehRegraPadrao, horasPorExtenso, ordenarRegras, type FaseRegra, type RegraTratativa,
 } from '../../lib/scTratativa';
 import { useEmpreendimentosSc, useResponsaveisSc } from './dados';
+import { AvisosDoPrazo, CatalogoTratativas } from './AvisosECatalogo';
 
 // Regras e avisos das tratativas (fase 4). A abertura automática nasce
 // desligada; a regra padrão nasce sem responsável. A regra mais específica
@@ -56,6 +57,7 @@ export default function RegrasTratativas({ podeEditar }: { podeEditar: boolean }
   return (
     <div className="flex flex-col gap-4">
       <AberturaAutomatica podeEditar={podeEditar} />
+      <AvisosDoPrazo podeEditar={podeEditar} />
 
       <section className={`${CARD} flex flex-col`}>
         <div className="flex flex-wrap items-start justify-between gap-3 p-4">
@@ -120,12 +122,15 @@ export default function RegrasTratativas({ podeEditar }: { podeEditar: boolean }
           </div>
         )}
       </section>
+      <CatalogoTratativas podeEditar={podeEditar} />
     </div>
   );
 }
 
 function AberturaAutomatica({ podeEditar }: { podeEditar: boolean }) {
   const q = useQuery({ queryKey: CHAVE_CONFIG, queryFn: carregarConfigTratativas });
+  const regras = useQuery({ queryKey: CHAVE_REGRAS, queryFn: carregarRegras });
+  const padraoComResponsavel = !!regras.data?.some(r => ehRegraPadrao(r) && r.responsavel);
   const [automaticas, setAutomaticas] = useState(false);
   const [neutras, setNeutras] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -161,9 +166,14 @@ function AberturaAutomatica({ podeEditar }: { podeEditar: boolean }) {
         </p>
       </div>
       <label className="inline-flex items-center gap-2 text-body text-zinc-200 cursor-pointer select-none">
-        <input type="checkbox" className="accent-blue-500" checked={automaticas} disabled={!podeEditar} onChange={e => setAutomaticas(e.target.checked)} />
+        <input type="checkbox" className="accent-blue-500" checked={automaticas} disabled={!podeEditar || (!automaticas && !padraoComResponsavel)} onChange={e => setAutomaticas(e.target.checked)} />
         Abrir tratativa automaticamente para notas negativas
       </label>
+      {!padraoComResponsavel && !regras.isLoading && (
+        <p role="status" className="text-caption text-amber-300">
+          Para ligar, escolha primeiro o responsável na regra padrão (abaixo, em “Quem cuida”). Sem ele, as tratativas abertas sozinhas ficariam sem dono.
+        </p>
+      )}
       <label className={`inline-flex items-center gap-2 text-body cursor-pointer select-none ${automaticas ? 'text-zinc-200' : 'text-zinc-500'}`}>
         <input type="checkbox" className="accent-blue-500" checked={automaticas && neutras} disabled={!podeEditar || !automaticas}
           onChange={e => setNeutras(e.target.checked)} />
@@ -228,7 +238,7 @@ function FormRegra({ inicial, onFechar, onSalvo }: { inicial: Rascunho; onFechar
       )}
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
-          <span className={rotulo}>Responsável{r.padrao ? ' (opcional)' : ''}</span>
+          <span className={rotulo}>Responsável{r.padrao ? ' (obrigatório para a abertura automática)' : ''}</span>
           <Lista<string> ariaLabel="Responsável" valor={r.responsavel} onChange={v => set('responsavel', v)} className="w-full"
             opcoes={[{ value: '', label: 'Sem responsável' },
               ...(usuarios.data ?? []).filter(u => u.pode_editar).map(u => ({ value: u.id, label: u.nome }))]} />

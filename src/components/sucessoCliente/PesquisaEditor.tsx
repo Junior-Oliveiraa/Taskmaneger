@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, ExternalLink, Link2, Loader2, Mail, Monitor, Plus, Power, Smartphone, Trash2, X } from 'lucide-react';
-import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, CARTAO, FOCO, LINK, Lista } from '../gamificacao/ui';
+import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, CARTAO, FOCO, LINK, Lista } from './kit';
 import ControleSegmentado from '../ControleSegmentado';
 import PesquisaLp from '../pesquisa/PesquisaLp';
 import {

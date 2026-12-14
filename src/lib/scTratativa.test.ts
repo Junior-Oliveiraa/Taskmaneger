@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   atrasada, contarTratativas, filtrarTratativas, horasPorExtenso, indicadoresCliente, montarLinhaDoTempo, ordenarRegras,
-  ordenarTratativas, prazoRelativo, regraAplicavel, resumirPorCliente, valorResposta,
+  ordenarTratativas, prazoRelativo, regraAplicavel, respostasDoConvite, resumirPorCliente, valorResposta,
+  duracaoHumana, faltaParaResolver, itensCatalogo, reincidente, tempoAtePrimeiroRetorno, type ItemCatalogo,
   type HistoricoCliente, type RegraTratativa, type TratativaSc,
 } from './scTratativa';
 
@@ -61,9 +62,10 @@ test('filtrar e contar tratativas', () => {
   assert.deepEqual(ids('atrasadas'), ['a']);
   assert.deepEqual(ids('minhas'), ['a']);
   assert.deepEqual(ids('resolvidas'), ['c', 'd']);
+  assert.deepEqual(ids('sem_responsavel'), ['e']);
   assert.deepEqual(ids('pendentes', 1), ['a', 'e']);
   assert.deepEqual(filtrarTratativas(lista, 'minhas', null, AGORA), []);
-  assert.deepEqual(contarTratativas(lista, 'eu', AGORA), { pendentes: 3, atrasadas: 1, minhas: 1, resolvidas: 2, todas: 5 });
+  assert.deepEqual(contarTratativas(lista, 'eu', AGORA), { pendentes: 3, atrasadas: 1, minhas: 1, sem_responsavel: 1, resolvidas: 2, todas: 5 });
 });
 
 test('ordenar: pendentes pelo prazo, resolvidas das mais recentes', () => {
@@ -139,4 +141,110 @@ test('montarLinhaDoTempo: junta tudo, do mais recente ao mais antigo', () => {
   assert.equal(ev[0].detalhe, 'Liguei. · Bia');
   assert.equal(ev[1].detalhe, 'Aberta automaticamente pela nota 3. · automático');
   assert.equal(ev.find(e => e.tipo === 'convite')!.detalhe, 'Contrato · Bela Vista · 101 · automático');
+});
+
+// O PostgREST devolve sc_respostas (relação 1:1, convite_id é único) como OBJETO,
+// ou null quando o convite não foi respondido — foi o que derrubou a ficha do cliente
+// ("sc_respostas is not iterable").
+const RESP_OBJETO = {
+  id: 'r1', indicador: 'nps' as const, nota: 4, sentimento: 'negativo' as const, motivo: 'Demora', respondido_em: '2026-11-01T11:05:00Z',
+  respostas: [], sc_indicacoes: [], sc_depoimentos: [],
+};
+const NOMES = { pesquisa: () => 'Compra', unidade: () => '', usuario: () => '?', evento: () => 'Contrato' };
+const convite = (id: string, sc_respostas: unknown) => ({
+  id, pesquisa_id: 'p1', idreserva_cv: null, evento: 'contrato', origem: 'automatico' as const, criado_em: '2026-11-01T10:00:00Z',
+  sc_mensagens: [], sc_respostas,
+}) as unknown as HistoricoCliente['convites'][number];
+
+test('respostasDoConvite: objeto, lista, null e ausente', () => {
+  assert.deepEqual(respostasDoConvite(RESP_OBJETO), [RESP_OBJETO]);
+  assert.deepEqual(respostasDoConvite([RESP_OBJETO]), [RESP_OBJETO]);
+  assert.deepEqual(respostasDoConvite(null), []);
+  assert.deepEqual(respostasDoConvite(undefined), []);
+});
+
+test('montarLinhaDoTempo: resposta como objeto (formato do servidor) e convite sem resposta (null)', () => {
+  const ev = montarLinhaDoTempo({
+    convites: [convite('c1', RESP_OBJETO), convite('c2', null)],
+    tratativas: [], alteracoes: [], visitas: [], descadastrado_em: null,
+  }, NOMES);
+  assert.equal(ev.filter(e => e.tipo === 'resposta').length, 1);
+  assert.equal(ev.filter(e => e.tipo === 'convite').length, 2);
+  assert.equal(ev.find(e => e.tipo === 'resposta')!.titulo, 'Respondeu Compra: nota 4 (NPS)');
+});
+
+test('montarLinhaDoTempo: não quebra com partes ausentes', () => {
+  assert.deepEqual(montarLinhaDoTempo({ descadastrado_em: null } as unknown as HistoricoCliente, NOMES), []);
+});
+
+test('indicadoresCliente: resposta como objeto ou null', () => {
+  const r = indicadoresCliente([
+    { respondido_em: '2026-11-01', sc_respostas: RESP_OBJETO },
+    { respondido_em: null, sc_respostas: null },
+  ]);
+  assert.equal(r.recebidas, 2);
+  assert.equal(r.respondidas, 1);
+  assert.deepEqual(r.porIndicador.map(i => [i.indicador, i.ultima, i.qtd]), [['nps', 4, 1]]);
+});
+
+// ── Ciclo da tratativa: reincidência, primeiro retorno, resolução, catálogo ──
+
+const T = (id: string, o: { unidade?: number | null; cat?: string | null; aberta: string }) =>
+  ({ id, idreserva_cv: o.unidade === undefined ? 10 : o.unidade, categoria_id: o.cat === undefined ? 'c1' : o.cat, aberta_em: o.aberta });
+
+test('reincidente: mesma unidade e categoria nos 90 dias anteriores', () => {
+  const antiga = T('a', { aberta: '2026-09-20T12:00:00Z' });
+  const nova = T('b', { aberta: '2026-12-10T12:00:00Z' }); // 81 dias depois
+  assert.equal(reincidente(nova, [antiga, nova]), true);
+  assert.equal(reincidente(antiga, [antiga, nova]), false); // a primeira não é reincidente
+});
+
+test('reincidente: fora dos 90 dias, outra unidade, outra categoria, sem categoria ou sem unidade', () => {
+  const nova = T('b', { aberta: '2026-12-10T12:00:00Z' });
+  assert.equal(reincidente(nova, [T('a', { aberta: '2026-09-01T12:00:00Z' }), nova]), false); // 100 dias
+  assert.equal(reincidente(nova, [T('a', { aberta: '2026-12-01T12:00:00Z', unidade: 11 }), nova]), false);
+  assert.equal(reincidente(nova, [T('a', { aberta: '2026-12-01T12:00:00Z', cat: 'c2' }), nova]), false);
+  const semCat = T('s', { aberta: '2026-12-10T12:00:00Z', cat: null });
+  assert.equal(reincidente(semCat, [T('a', { aberta: '2026-12-01T12:00:00Z', cat: null }), semCat]), false);
+  const semUn = T('u', { aberta: '2026-12-10T12:00:00Z', unidade: null });
+  assert.equal(reincidente(semUn, [T('a', { aberta: '2026-12-01T12:00:00Z', unidade: null }), semUn]), false);
+});
+
+test('reincidente: o limite de 90 dias conta (inclusive)', () => {
+  const nova = T('b', { aberta: '2026-12-10T12:00:00Z' });
+  assert.equal(reincidente(nova, [T('a', { aberta: '2026-09-11T12:00:00Z' }), nova]), true);  // exatamente 90 dias
+  assert.equal(reincidente(nova, [T('a', { aberta: '2026-09-11T11:59:00Z' }), nova]), false); // 1 min a mais
+});
+
+test('tempoAtePrimeiroRetorno e duracaoHumana', () => {
+  assert.equal(tempoAtePrimeiroRetorno({ aberta_em: '2026-12-01T10:00:00Z', primeiro_contato_em: null }), null);
+  const ms = tempoAtePrimeiroRetorno({ aberta_em: '2026-12-01T10:00:00Z', primeiro_contato_em: '2026-12-01T13:00:00Z' })!;
+  assert.equal(ms, 3 * 3_600_000);
+  assert.equal(duracaoHumana(ms), '3 h');
+  assert.equal(duracaoHumana(25 * 60_000), '25 min');
+  assert.equal(duracaoHumana(52 * 3_600_000), '2 dias e 4 h');
+  assert.equal(duracaoHumana(72 * 3_600_000), '3 dias');
+  assert.equal(duracaoHumana(-5), '0 min');
+});
+
+test('faltaParaResolver: causa e solução são obrigatórias', () => {
+  assert.equal(faltaParaResolver({}), 'Informe a causa.');
+  assert.equal(faltaParaResolver({ causa: '  ', solucao: 'x' }), 'Informe a causa.');
+  assert.equal(faltaParaResolver({ causa: 'Infiltração' }), 'Informe a solução.');
+  assert.equal(faltaParaResolver({ causa: 'Infiltração', solucao: 'Reparo feito' }), null);
+});
+
+test('itensCatalogo: por tipo e pai, ordenado, escondendo inativos (menos o atual)', () => {
+  const cat: ItemCatalogo[] = [
+    { id: 'c2', tipo: 'categoria', nome: 'Beta', pai_id: null, ativa: true, ordem: 2 },
+    { id: 'c1', tipo: 'categoria', nome: 'Alfa', pai_id: null, ativa: true, ordem: 1 },
+    { id: 'c3', tipo: 'categoria', nome: 'Velha', pai_id: null, ativa: false, ordem: 3 },
+    { id: 's1', tipo: 'subcategoria', nome: 'Sub', pai_id: 'c1', ativa: true, ordem: 1 },
+    { id: 'st', tipo: 'setor', nome: 'Obra', pai_id: null, ativa: true, ordem: 1 },
+  ];
+  assert.deepEqual(itensCatalogo(cat, 'categoria').map(i => i.id), ['c1', 'c2']);
+  assert.deepEqual(itensCatalogo(cat, 'categoria', { manter: 'c3' }).map(i => i.id), ['c1', 'c2', 'c3']);
+  assert.deepEqual(itensCatalogo(cat, 'subcategoria', { pai: 'c1' }).map(i => i.id), ['s1']);
+  assert.deepEqual(itensCatalogo(cat, 'subcategoria', { pai: 'c2' }), []);
+  assert.deepEqual(itensCatalogo(cat, 'setor').map(i => i.id), ['st']);
 });

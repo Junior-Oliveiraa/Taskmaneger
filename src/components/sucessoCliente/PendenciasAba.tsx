@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BellRing, CheckCircle2, Loader2 } from 'lucide-react';
-import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CARD, CARTAO, CAMPO, Carregando, LINHA, Vazio } from '../gamificacao/ui';
-import { DIAS_ANTES_PENDENCIA, dataBr, diasEntre, hojeBrasilia, nomeUnidade, type ReservaSc } from '../../lib/sucessoCliente';
-import { CHAVE_SC, carregarAvisos, carregarPendencias, salvarAvisos, salvarDatas, type PendenciaSc } from '../../lib/sucessoClienteApi';
-import { useBaseSc, useEmpreendimentosSc, useRecarregarSc } from './dados';
+import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CARD, CARTAO, CAMPO, Carregando, LINHA, Lista, Vazio } from './kit';
+import { Filtro, LimparFiltros } from './Filtros';
+import { FILTRO_PENDENCIAS_VAZIO, datasDoLote, filtrarPendencias, filtroPendenciasAtivo, type FiltroPendencias, type LinhaPendencia as LinhaFiltravel } from '../../lib/scPendencias';
+import { DIAS_ANTES_PENDENCIA, dataBr, diasDesde, hojeBrasilia, nomeUnidade, resumoPendencias, solicitarNovaTarefaSc, type ReservaSc } from '../../lib/sucessoCliente';
+import { CHAVE_SC, carregarAvisos, salvarAvisos, salvarDatas, type PendenciaSc } from '../../lib/sucessoClienteApi';
+import { useBaseSc, useEmpreendimentosSc, usePendenciasSc, useRecarregarSc } from './dados';
 
 // Datas de vistoria e entrega das chaves que faltam preencher. A pendência abre
 // a partir de 30 dias antes da data prevista de entrega do empreendimento e
@@ -13,33 +15,57 @@ import { useBaseSc, useEmpreendimentosSc, useRecarregarSc } from './dados';
 const TIPO: Record<PendenciaSc['tipo'], string> = { data_vistoria: 'Vistoria', data_chaves: 'Entrega das chaves' };
 
 export default function PendenciasAba({ podeEditar }: { podeEditar: boolean }) {
-  const pend = useQuery({ queryKey: [...CHAVE_SC, 'pendencias'], queryFn: carregarPendencias, staleTime: 30_000 });
+  const pend = usePendenciasSc();
   const base = useBaseSc();
   const emps = useEmpreendimentosSc();
   const hoje = hojeBrasilia();
 
-  const grupos = useMemo(() => {
-    if (!pend.data || !base.data) return [];
+  const [filtro, setFiltro] = useState<FiltroPendencias>(FILTRO_PENDENCIAS_VAZIO);
+  const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
+
+  const todas = useMemo(() => {
+    if (!pend.data || !base.data) return [] as LinhaDados[];
     const reservaPor = new Map(base.data.reservas.map(r => [r.idreserva_cv, r]));
     const nomePor = new Map(base.data.pessoas.map(p => [p.idpessoa_cv, p.nome]));
-    const porEmp = new Map<string, { reserva: ReservaSc; titular: string; itens: PendenciaSc[] }[]>();
-    const porReserva = new Map<number, { reserva: ReservaSc; titular: string; itens: PendenciaSc[] }>();
+    const porReserva = new Map<number, LinhaDados>();
     for (const p of pend.data) {
       const r = reservaPor.get(p.idreserva_cv);
       if (!r) continue;
       let linha = porReserva.get(r.idreserva_cv);
       if (!linha) {
-        linha = { reserva: r, titular: (r.idcliente_cv && nomePor.get(r.idcliente_cv)) || '—', itens: [] };
+        linha = {
+          reserva: r, titular: (r.idcliente_cv && nomePor.get(r.idcliente_cv)) || '—', itens: [],
+          idreserva: r.idreserva_cv, idempreendimento: r.idempreendimento_cv, empreendimento: r.empreendimento,
+          unidade: nomeUnidade(r), tipos: [], dias: 0,
+        };
         porReserva.set(r.idreserva_cv, linha);
-        const lista = porEmp.get(r.empreendimento) ?? [];
-        lista.push(linha);
-        porEmp.set(r.empreendimento, lista);
       }
       linha.itens.push(p);
+      if (!linha.tipos.includes(p.tipo)) linha.tipos.push(p.tipo);
+      linha.dias = Math.max(linha.dias, diasDesde(p.aberta_em, hoje));
     }
+    return [...porReserva.values()];
+  }, [pend.data, base.data, hoje]);
+
+  const filtradas = useMemo(() => {
+    const ok = new Set(filtrarPendencias(todas, filtro).map(l => l.idreserva));
+    return todas.filter(l => ok.has(l.idreserva));
+  }, [todas, filtro]);
+
+  const grupos = useMemo(() => {
+    const porEmp = new Map<string, LinhaDados[]>();
+    for (const l of filtradas) porEmp.set(l.empreendimento, [...(porEmp.get(l.empreendimento) ?? []), l]);
     return [...porEmp.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
       .map(([nome, linhas]) => ({ nome, linhas: linhas.sort((a, b) => nomeUnidade(a.reserva).localeCompare(nomeUnidade(b.reserva), 'pt-BR', { numeric: true })) }));
-  }, [pend.data, base.data]);
+  }, [filtradas]);
+
+  const empOpcoes = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const l of todas) m.set(l.idempreendimento, l.empreendimento);
+    return [{ value: '', label: 'Todos os empreendimentos' }, ...[...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([id, nome]) => ({ value: String(id), label: nome }))];
+  }, [todas]);
+  const selecionadas = filtradas.filter(l => marcadas.has(l.idreserva));
+  const alternar = (ids: number[], ligar: boolean) => setMarcadas(s => { const n = new Set(s); for (const i of ids) { if (ligar) n.add(i); else n.delete(i); } return n; });
 
   const semPrevisao = (emps.data ?? []).filter(e => !e.data_prevista_entrega).length;
 
@@ -51,21 +77,62 @@ export default function PendenciasAba({ podeEditar }: { podeEditar: boolean }) {
         {semPrevisao > 0 && <> {semPrevisao} {semPrevisao === 1 ? 'empreendimento ainda não tem' : 'empreendimentos ainda não têm'} data prevista (aba Empreendimentos).</>}
       </p>
 
+      {(pend.data?.length ?? 0) > 0 && (
+        <p className="text-body text-zinc-200" role="status">Faltando: {resumoPendencias(pend.data!).texto}</p>
+      )}
+
       <ConfigLembrete podeEditar={podeEditar} />
 
+      {todas.length > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Filtro rotulo="Buscar">
+            <input type="search" className={`${CAMPO} w-[240px]`} placeholder="Unidade, titular ou empreendimento" aria-label="Buscar pendência"
+              value={filtro.busca} onChange={e => setFiltro(f => ({ ...f, busca: e.target.value }))} />
+          </Filtro>
+          <Filtro rotulo="Empreendimento">
+            <Lista ariaLabel="Empreendimento" valor={filtro.empreendimento} onChange={v => setFiltro(f => ({ ...f, empreendimento: v }))} opcoes={empOpcoes} className="min-w-[200px]" />
+          </Filtro>
+          <Filtro rotulo="Falta">
+            <Lista<FiltroPendencias['tipo']> ariaLabel="Data que falta" valor={filtro.tipo} onChange={v => setFiltro(f => ({ ...f, tipo: v }))} className="min-w-[180px]"
+              opcoes={[{ value: '', label: 'Qualquer data' }, { value: 'data_vistoria', label: 'Vistoria' }, { value: 'data_chaves', label: 'Entrega das chaves' }]} />
+          </Filtro>
+          <Filtro rotulo="Pendente há">
+            <Lista<FiltroPendencias['atraso']> ariaLabel="Tempo pendente" valor={filtro.atraso} onChange={v => setFiltro(f => ({ ...f, atraso: v }))} className="min-w-[160px]"
+              opcoes={[{ value: '', label: 'Qualquer tempo' }, { value: '7', label: '7 dias ou mais' }, { value: '30', label: '30 dias ou mais' }, { value: '60', label: '60 dias ou mais' }]} />
+          </Filtro>
+          <LimparFiltros ativo={filtroPendenciasAtivo(filtro)} onLimpar={() => setFiltro(FILTRO_PENDENCIAS_VAZIO)} />
+          <span role="status" className="self-end h-9 inline-flex items-center text-caption text-zinc-400">
+            {filtradas.length} de {todas.length} {todas.length === 1 ? 'unidade' : 'unidades'}
+          </span>
+        </div>
+      )}
+
+      {podeEditar && selecionadas.length > 0 && (
+        <PreenchimentoEmLote linhas={selecionadas} hoje={hoje} onFim={() => setMarcadas(new Set())} />
+      )}
+
       {pend.isLoading || base.isLoading ? <Carregando />
-        : grupos.length === 0 ? (
+        : todas.length > 0 && filtradas.length === 0 ? (
+          <div className={CARD}><Vazio icone={CheckCircle2} titulo="Nenhuma unidade com esses filtros" texto="Ajuste a busca ou limpe os filtros." /></div>
+        ) : grupos.length === 0 ? (
           <div className={CARD}><Vazio icone={CheckCircle2} titulo="Nenhuma data pendente" texto="Quando um empreendimento estiver a 30 dias da entrega prevista, as unidades sem data aparecem aqui." /></div>
         ) : grupos.map(g => (
           <section key={g.nome} className={`${CARTAO} p-4`}>
             <header className="flex items-center justify-between">
               <h3 className="text-heading font-semibold text-zinc-200">{g.nome}</h3>
-              <span className="text-caption text-zinc-500">{g.linhas.length} {g.linhas.length === 1 ? 'unidade' : 'unidades'}</span>
+              <span className="text-caption text-zinc-500">{resumoPendencias(g.linhas.flatMap(l => l.itens)).texto}</span>
             </header>
             <div className="overflow-x-auto -mx-4">
               <table className="w-full text-body">
                 <thead>
                   <tr className={CAB_TABELA}>
+                    {podeEditar && (
+                      <th className="px-4 py-2 w-0">
+                        <input type="checkbox" className="accent-blue-500" aria-label={`Selecionar todas de ${g.nome}`}
+                          checked={g.linhas.every(l => marcadas.has(l.idreserva))}
+                          onChange={e => alternar(g.linhas.map(l => l.idreserva), e.target.checked)} />
+                      </th>
+                    )}
                     <th className="px-4 py-2 font-medium">Unidade</th>
                     <th className="px-4 py-2 font-medium">Titular</th>
                     <th className="px-4 py-2 font-medium">Vistoria</th>
@@ -74,7 +141,10 @@ export default function PendenciasAba({ podeEditar }: { podeEditar: boolean }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {g.linhas.map(l => <LinhaPendencia key={l.reserva.idreserva_cv} {...l} hoje={hoje} podeEditar={podeEditar} />)}
+                  {g.linhas.map(l => (
+                    <LinhaPendencia key={l.reserva.idreserva_cv} reserva={l.reserva} titular={l.titular} itens={l.itens} hoje={hoje} podeEditar={podeEditar}
+                      marcada={marcadas.has(l.idreserva)} onMarcar={v => alternar([l.idreserva], v)} />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -84,15 +154,17 @@ export default function PendenciasAba({ podeEditar }: { podeEditar: boolean }) {
   );
 }
 
-function LinhaPendencia({ reserva: r, titular, itens, hoje, podeEditar }: {
-  reserva: ReservaSc; titular: string; itens: PendenciaSc[]; hoje: string; podeEditar: boolean;
+interface LinhaDados extends LinhaFiltravel { reserva: ReservaSc; itens: PendenciaSc[] }
+
+function LinhaPendencia({ reserva: r, titular, itens, hoje, podeEditar, marcada, onMarcar }: {
+  reserva: ReservaSc; titular: string; itens: PendenciaSc[]; hoje: string; podeEditar: boolean; marcada: boolean; onMarcar: (v: boolean) => void;
 }) {
   const recarregar = useRecarregarSc();
   const [vistoria, setVistoria] = useState(r.data_vistoria ?? '');
   const [chaves, setChaves] = useState(r.data_chaves ?? '');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
-  const abertaHa = Math.max(...itens.map(i => diasEntre(i.aberta_em.slice(0, 10), hoje)));
+  const abertaHa = Math.max(...itens.map(i => diasDesde(i.aberta_em, hoje)));
   const tipos = new Set(itens.map(i => i.tipo));
   const mudou = vistoria !== (r.data_vistoria ?? '') || chaves !== (r.data_chaves ?? '');
 
@@ -116,22 +188,96 @@ function LinhaPendencia({ reserva: r, titular, itens, hoje, podeEditar }: {
 
   return (
     <tr className={LINHA}>
+      {podeEditar && (
+        <td className="px-4 py-2">
+          <input type="checkbox" className="accent-blue-500" aria-label={`Selecionar ${nomeUnidade(r)}`} checked={marcada} onChange={e => onMarcar(e.target.checked)} />
+        </td>
+      )}
       <td className="px-4 py-2 text-zinc-200 whitespace-nowrap">
         {nomeUnidade(r)}
-        <div className="text-caption text-zinc-500">pendente há {abertaHa} {abertaHa === 1 ? 'dia' : 'dias'}</div>
+        <div className="text-caption text-zinc-500">{abertaHa === 0 ? 'pendente desde hoje' : `pendente há ${abertaHa} ${abertaHa === 1 ? 'dia' : 'dias'}`}</div>
       </td>
       <td className="px-4 py-2 text-zinc-300">{titular}</td>
       <td className="px-4 py-2">{campo('data_vistoria', vistoria, setVistoria)}</td>
       <td className="px-4 py-2">{campo('data_chaves', chaves, setChaves)}</td>
       <td className="px-4 py-2 whitespace-nowrap">
         {podeEditar && (
-          <button type="button" className={BOTAO} disabled={!mudou || salvando} onClick={salvar}>
-            {salvando && <Loader2 size={14} className="animate-spin" aria-hidden />} Salvar
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" className={BOTAO} disabled={!mudou || salvando} onClick={salvar}>
+              {salvando && <Loader2 size={14} className="animate-spin" aria-hidden />} Salvar
+            </button>
+            <button type="button" className={BOTAO} onClick={() => solicitarNovaTarefaSc({
+              titulo: `Preencher ${[tipos.has('data_vistoria') && 'vistoria', tipos.has('data_chaves') && 'entrega das chaves'].filter(Boolean).join(' e ')}: ${r.empreendimento} · ${nomeUnidade(r)}`,
+              descricao: 'Pendência do Sucesso do Cliente: preencha a data na aba Pendências.',
+              idreserva: r.idreserva_cv, idpessoa: r.idcliente_cv,
+            })}>Criar tarefa</button>
+          </div>
         )}
         {erro && <div role="alert" className="mt-1 text-caption text-red-300 max-w-[240px] whitespace-normal">{erro}</div>}
       </td>
     </tr>
+  );
+}
+
+// Preenche a mesma data em várias unidades de uma vez. Só grava o que está
+// pendente em cada unidade; a outra data da unidade é mantida como está.
+function PreenchimentoEmLote({ linhas, hoje, onFim }: { linhas: LinhaDados[]; hoje: string; onFim: () => void }) {
+  const recarregar = useRecarregarSc();
+  const [vistoria, setVistoria] = useState('');
+  const [chaves, setChaves] = useState('');
+  const [confirmar, setConfirmar] = useState(false);
+  const [andamento, setAndamento] = useState(false);
+  const [falhas, setFalhas] = useState<string[]>([]);
+  const [msg, setMsg] = useState('');
+
+  const alvos = linhas.flatMap(l => {
+    const d = datasDoLote(l, { vistoria: l.reserva.data_vistoria, chaves: l.reserva.data_chaves }, { vistoria, chaves });
+    return d ? [{ l, d }] : [];
+  });
+
+  async function aplicar() {
+    setAndamento(true);
+    setFalhas([]);
+    setMsg('');
+    const erros: string[] = [];
+    let feitas = 0;
+    for (const { l, d } of alvos) {
+      try { await salvarDatas(l.idreserva, d.vistoria, d.chaves); feitas++; }
+      catch (e) { erros.push(`${l.unidade}: ${(e as Error).message}`); }
+    }
+    await recarregar();
+    setAndamento(false);
+    setConfirmar(false);
+    setFalhas(erros);
+    setMsg(`${feitas} ${feitas === 1 ? 'unidade atualizada' : 'unidades atualizadas'}${erros.length ? `, ${erros.length} com erro` : ''}.`);
+    if (!erros.length) { setVistoria(''); setChaves(''); onFim(); }
+  }
+
+  return (
+    <section aria-label="Preencher em lote" className={`${CARD} p-4 flex flex-col gap-3`}>
+      <p className="text-body text-zinc-200">{linhas.length} {linhas.length === 1 ? 'unidade selecionada' : 'unidades selecionadas'}. Informe a data e aplique a todas; só entra onde a data está pendente.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Filtro rotulo="Vistoria">
+          <input type="date" className={`${CAMPO} w-[150px]`} max={hoje} value={vistoria} aria-label="Data da vistoria para as selecionadas" onChange={e => { setVistoria(e.target.value); setConfirmar(false); }} />
+        </Filtro>
+        <Filtro rotulo="Entrega das chaves">
+          <input type="date" className={`${CAMPO} w-[150px]`} max={hoje} value={chaves} aria-label="Data da entrega das chaves para as selecionadas" onChange={e => { setChaves(e.target.value); setConfirmar(false); }} />
+        </Filtro>
+        {!confirmar ? (
+          <button type="button" className={BOTAO_PRIMARIO} disabled={!alvos.length || andamento} onClick={() => setConfirmar(true)}>Aplicar às selecionadas</button>
+        ) : (
+          <>
+            <span className="self-end h-9 inline-flex items-center text-body text-amber-200">Gravar em {alvos.length} {alvos.length === 1 ? 'unidade' : 'unidades'}?</span>
+            <button type="button" className={BOTAO_PRIMARIO} disabled={andamento} onClick={aplicar}>
+              {andamento && <Loader2 size={14} className="animate-spin" aria-hidden />} Confirmar
+            </button>
+            <button type="button" className={BOTAO} disabled={andamento} onClick={() => setConfirmar(false)}>Cancelar</button>
+          </>
+        )}
+      </div>
+      {msg && <p role="status" className="text-caption text-zinc-400">{msg}</p>}
+      {falhas.length > 0 && <ul role="alert" className="text-caption text-red-300">{falhas.map(x => <li key={x}>{x}</li>)}</ul>}
+    </section>
   );
 }
 

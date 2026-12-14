@@ -1,140 +1,149 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { LifeBuoy, Search } from 'lucide-react';
+import { LifeBuoy, Plus, Search } from 'lucide-react';
 import ControleSegmentado from '../ControleSegmentado';
 import { useAuth } from '../../context/AuthContext';
-import { CAB_TABELA, CARD, Carregando, LINHA, Lista, Vazio } from '../gamificacao/ui';
-import { nomeUnidade } from '../../lib/sucessoCliente';
-import { CHAVE_PESQUISAS, carregarPesquisas } from '../../lib/scPesquisaApi';
+import { BOTAO, CAMPO, CARD, Carregando, Lista, Vazio } from './kit';
+import { nomeCliente, nomeEmpreendimento, nomeUnidade, rotuloFase } from '../../lib/sucessoCliente';
+import { CHAVE_CATALOGO, atualizarTratativa, carregarCatalogo } from '../../lib/scTratativaApi';
 import {
-  atrasada, contarTratativas, filtrarTratativas, ordenarTratativas, prazoRelativo, type FiltroTratativa,
+  contarTratativas, filtrarTratativas, ordenarTratativas, reincidente, type FiltroTratativa, type TratativaSc,
 } from '../../lib/scTratativa';
-import { useBaseSc, useEmpreendimentosSc, useResponsaveisSc, useTratativasSc } from './dados';
-import { SeloNota, SeloStatusTratativa } from './SeloFase';
+import { useBaseSc, useEmpreendimentosSc, useRecarregarSc, useResponsaveisSc, useTratativasSc } from './dados';
+import TratativasQuadro from './TratativasQuadro';
 import TratativaPainel from './TratativaPainel';
 import RegrasTratativas from './RegrasTratativas';
+import NovaTratativa from './NovaTratativa';
+import FilaPrioridades from './FilaPrioridades';
+import { Filtro, LimparFiltros } from './Filtros';
 
 // Tratativas (fase 4): cada nota baixa vira um caso com responsável, prazo,
 // status e histórico. A abertura automática nasce desligada (Regras e avisos);
 // dá para abrir à mão a partir de uma resposta, no perfil do cliente.
 
-type Visao = 'lista' | 'regras';
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-const dataHora = (ts: string) =>
-  new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Marcas do ciclo: reincidente e reaberta (a prioridade tem selo próprio no card). */
+function marcas(t: TratativaSc, todas: TratativaSc[]): string[] {
+  return [
+    reincidente(t, todas) ? 'Reincidente' : '',
+    t.reaberturas ? `Reaberta ${t.reaberturas}x` : '',
+  ].filter(Boolean);
+}
 
-export default function TratativasAba({ podeEditar, aberta, onAbrir }: {
+export default function TratativasAba({ podeEditar, regras, aberta, onAbrir }: {
   podeEditar: boolean;
+  /** Aba "Regras e avisos" (senão, o quadro). */
+  regras: boolean;
   aberta: string | null;
   onAbrir: (id: string | null) => void;
 }) {
-  const [visao, setVisao] = useState<Visao>('lista');
   const { currentUser } = useAuth();
   const eu = currentUser?.id ?? null;
   const tratativas = useTratativasSc();
   const base = useBaseSc();
   const emps = useEmpreendimentosSc();
   const usuarios = useResponsaveisSc();
-  const pesquisas = useQuery({ queryKey: CHAVE_PESQUISAS, queryFn: carregarPesquisas, staleTime: 30_000 });
+  const catalogo = useQuery({ queryKey: CHAVE_CATALOGO, queryFn: carregarCatalogo, staleTime: 5 * 60_000 });
+  const recarregar = useRecarregarSc();
 
-  const [filtro, setFiltro] = useState<FiltroTratativa>('pendentes');
+  const [filtro, setFiltro] = useState<FiltroTratativa>('todas');
   const [empreendimento, setEmpreendimento] = useState('');
+  const [busca, setBusca] = useState('');
+  const [novaAberta, setNovaAberta] = useState(false);
 
   const agora = Date.now();
   const lista = tratativas.data ?? [];
-  const contagem = useMemo(() => contarTratativas(lista, eu, agora), [lista, eu, agora]);
-  const filtradas = useMemo(
-    () => ordenarTratativas(filtrarTratativas(lista, filtro, eu, agora, empreendimento ? Number(empreendimento) : null)),
-    [lista, filtro, eu, agora, empreendimento],
-  );
 
   const nomePessoa = useMemo(() => new Map((base.data?.pessoas ?? []).map(p => [p.idpessoa_cv, p.nome])), [base.data]);
   const reservaPor = useMemo(() => new Map((base.data?.reservas ?? []).map(r => [r.idreserva_cv, r])), [base.data]);
-  const nomePesquisa = useMemo(() => new Map((pesquisas.data ?? []).map(p => [p.id, p.nome])), [pesquisas.data]);
+  const nomeCatalogo = useMemo(() => new Map((catalogo.data ?? []).map(c => [c.id, c.nome])), [catalogo.data]);
+
+  const cliente = (t: TratativaSc) => (t.idpessoa_cv != null && nomeCliente(nomePessoa.get(t.idpessoa_cv))) || 'Cliente';
+  const unidade = (t: TratativaSc) => {
+    const r = t.idreserva_cv != null ? reservaPor.get(t.idreserva_cv) : undefined;
+    if (!r) return '';
+    const emp = nomeEmpreendimento(emps.data?.find(e => e.idempreendimento_cv === r.idempreendimento_cv), r.empreendimento);
+    return `${emp} · ${r.unidade || nomeUnidade(r)}`;
+  };
+
+  // Busca e empreendimento valem para as contagens do filtro rápido; o filtro rápido, só para o quadro.
+  const baseFiltro = useMemo(() => {
+    const termo = semAcento(busca.trim());
+    return filtrarTratativas(lista, 'todas', eu, agora, empreendimento ? Number(empreendimento) : null)
+      .filter(t => !termo || semAcento([cliente(t), unidade(t), t.comentario ?? ''].join(' ')).includes(termo));
+  }, [lista, eu, agora, empreendimento, busca, nomePessoa, reservaPor, emps.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contagem = useMemo(() => contarTratativas(baseFiltro, eu, agora), [baseFiltro, eu, agora]);
+  const filtradas = useMemo(() => ordenarTratativas(filtrarTratativas(baseFiltro, filtro, eu, agora)), [baseFiltro, filtro, eu, agora]);
+  const filtrosAtivos = filtro !== 'todas' || !!empreendimento || !!busca;
+
+  async function assumir(id: string) {
+    if (!eu) return;
+    await atualizarTratativa(id, { responsavel: eu });
+    await recarregar();
+  }
 
   const selecionada = aberta ? lista.find(t => t.id === aberta) ?? null : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <ControleSegmentado<Visao> ariaLabel="Tratativas" valor={visao} onChange={setVisao}
-        opcoes={[{ id: 'lista', label: 'Tratativas' }, { id: 'regras', label: 'Regras e avisos' }]} />
+      {podeEditar && !regras && (
+        <div className="flex justify-end">
+          <button type="button" className={BOTAO} onClick={() => setNovaAberta(v => !v)} aria-expanded={novaAberta}>
+            <Plus size={14} aria-hidden /> Abrir tratativa
+          </button>
+        </div>
+      )}
+      {novaAberta && !regras && (
+        <NovaTratativa onFechar={() => setNovaAberta(false)} onAberta={id => { setNovaAberta(false); onAbrir(id); }} />
+      )}
 
-      {visao === 'regras' ? <RegrasTratativas podeEditar={podeEditar} /> : tratativas.isLoading ? <Carregando /> : tratativas.error ? (
+      {!regras && <FilaPrioridades />}
+
+      {regras ? <RegrasTratativas podeEditar={podeEditar} /> : tratativas.isLoading ? <Carregando /> : tratativas.error ? (
         <p className="text-body text-red-300">{(tratativas.error as Error).message}</p>
       ) : lista.length === 0 ? (
         <div className={CARD}>
           <Vazio icone={LifeBuoy} titulo="Nenhuma tratativa"
-            texto="A abertura automática para notas baixas está desligada até você ligar em Regras e avisos. Também dá para abrir uma tratativa à mão a partir de uma resposta, no perfil do cliente." />
+            texto="A abertura automática para notas baixas está desligada até você ligar em Regras e avisos. Também dá para abrir uma tratativa à mão com o botão “Abrir tratativa”, a partir de uma resposta." />
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <ControleSegmentado<FiltroTratativa> ariaLabel="Situação da tratativa" valor={filtro} onChange={setFiltro}
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 flex-1 min-w-[220px] max-w-[320px]">
+              <span className="text-caption text-zinc-400">Buscar</span>
+              <span className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden />
+                <input type="search" className={`${CAMPO} w-full pl-8`} placeholder="Cliente, unidade ou comentário" value={busca}
+                  onChange={e => setBusca(e.target.value)} />
+              </span>
+            </label>
+            <ControleSegmentado<FiltroTratativa> ariaLabel="Filtro das tratativas" valor={filtro} onChange={setFiltro}
               opcoes={[
-                { id: 'pendentes', label: 'Pendentes', contagem: contagem.pendentes },
-                { id: 'atrasadas', label: 'Prazo vencido', contagem: contagem.atrasadas, alerta: contagem.atrasadas },
-                { id: 'minhas', label: 'Comigo', contagem: contagem.minhas },
-                { id: 'resolvidas', label: 'Resolvidas', contagem: contagem.resolvidas },
                 { id: 'todas', label: 'Todas', contagem: contagem.todas },
+                { id: 'atrasadas', label: 'Vencidas', contagem: contagem.atrasadas, alerta: contagem.atrasadas },
+                { id: 'minhas', label: 'Comigo', contagem: contagem.minhas },
+                { id: 'sem_responsavel', label: 'Sem responsável', contagem: contagem.sem_responsavel },
               ]} />
-            <Lista<string> ariaLabel="Empreendimento" valor={empreendimento} onChange={setEmpreendimento} className="min-w-[200px]"
+            <span className="flex-1 hidden xl:block" />
+            <Filtro rotulo="Empreendimento">
+            <Lista<string> ariaLabel="Empreendimento" valor={empreendimento} onChange={setEmpreendimento} className="min-w-[200px]" placeholder="Todos os empreendimentos"
               opcoes={[{ value: '', label: 'Todos os empreendimentos' },
-                ...(emps.data ?? []).map(e => ({ value: String(e.idempreendimento_cv), label: e.nome }))]} />
+                ...(emps.data ?? []).map(e => ({ value: String(e.idempreendimento_cv), label: nomeEmpreendimento(e, e.nome) }))]} />
+            </Filtro>
+            <LimparFiltros ativo={filtrosAtivos} onLimpar={() => { setFiltro('todas'); setEmpreendimento(''); setBusca(''); }} />
           </div>
 
-          <div className={`${CARD} overflow-x-auto`}>
-            <table className="w-full min-w-[980px] table-fixed text-body">
-              <colgroup>
-                <col className="w-[22%]" /><col className="w-[21%]" /><col className="w-[9%]" />
-                <col className="w-[16%]" /><col className="w-[18%]" /><col className="w-[14%]" />
-              </colgroup>
-              <thead>
-                <tr className={CAB_TABELA}>
-                  <th className="px-5 py-3 font-medium">Cliente</th>
-                  <th className="px-5 py-3 font-medium">Pesquisa</th>
-                  <th className="px-5 py-3 font-medium">Nota</th>
-                  <th className="px-5 py-3 font-medium">Responsável</th>
-                  <th className="px-5 py-3 font-medium">Prazo</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtradas.map(t => {
-                  const r = t.idreserva_cv != null ? reservaPor.get(t.idreserva_cv) : undefined;
-                  const vencida = atrasada(t, agora);
-                  return (
-                    <tr key={t.id} className={`${LINHA} cursor-pointer`} onClick={() => onAbrir(t.id)}>
-                      <td className="px-5 py-3 align-middle">
-                        <button type="button" className="text-left text-zinc-100 hover:underline focus-visible:outline-none focus-visible:underline"
-                          onClick={e => { e.stopPropagation(); onAbrir(t.id); }}>
-                          {(t.idpessoa_cv != null && nomePessoa.get(t.idpessoa_cv)) || 'Cliente'}
-                        </button>
-                        {r && <div className="text-caption text-zinc-500">{r.empreendimento} · {nomeUnidade(r)}</div>}
-                      </td>
-                      <td className="px-5 py-3 align-middle text-zinc-300">
-                        {nomePesquisa.get(t.pesquisa_id) ?? 'Pesquisa'}
-                        <div className="text-caption text-zinc-500">{t.origem === 'automatica' ? 'Automática' : 'Aberta à mão'} · {dataHora(t.aberta_em)}</div>
-                      </td>
-                      <td className="px-5 py-3 align-middle"><SeloNota nota={t.nota} indicador={t.indicador} sentimento={t.sentimento} /></td>
-                      <td className={`px-5 py-3 align-middle ${t.responsavel ? 'text-zinc-300' : 'text-amber-300'}`}>{usuarios.nome(t.responsavel)}</td>
-                      <td className="px-5 py-3 align-middle tabular-nums">
-                        {t.status === 'resolvida'
-                          ? <span className="text-zinc-500">Resolvida em {dataHora(t.resolvida_em!)}</span>
-                          : (
-                            <>
-                              <span className={vencida ? 'text-amber-300' : 'text-zinc-300'}>{dataHora(t.prazo)}</span>
-                              <div className={`text-caption ${vencida ? 'text-amber-300' : 'text-zinc-500'}`}>{prazoRelativo(t, agora)}</div>
-                            </>
-                          )}
-                      </td>
-                      <td className="px-5 py-3 align-middle"><SeloStatusTratativa status={t.status} /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {filtradas.length === 0 && <Vazio icone={Search} titulo="Nenhuma tratativa com esses filtros" />}
-          </div>
+          <TratativasQuadro lista={filtradas} podeEditar={podeEditar} agora={agora} onAbrir={onAbrir}
+            onAssumir={podeEditar && eu ? assumir : undefined}
+            textos={t => ({
+              cliente: cliente(t),
+              unidade: unidade(t),
+              fase: t.fase ? rotuloFase(t.fase) : '',
+              categoria: (t.categoria_id && nomeCatalogo.get(t.categoria_id)) || null,
+              responsavel: t.responsavel ? usuarios.nome(t.responsavel) : null,
+              marcas: marcas(t, lista),
+            })} />
         </>
       )}
 

@@ -1700,3 +1700,163 @@ html:not(.dark) {
   70%  { box-shadow: 0 0 0 2px rgb(59 130 246 / 0.3); }
   100% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
 }
+
+/* ============================================================================
+   ESTILO AURORA (Sucesso do Cliente, 2026-12-13)
+   ----------------------------------------------------------------------------
+   Aurora boreal com as cores escolhidas pelo usuário: azul #3D5BA9, azul claro
+   #29ABE2, verde #29D09B, degradê de botão #14789D → #2BC39B e cinza ardósia
+   #466E8A. A classe `.aurora` no contêiner remapeia as rampas de destaque do
+   Tailwind só ali dentro, sem tocar no resto do app:
+     blue    → ação, seleção e foco (azul claro no escuro, azul no claro)
+     sky     → azul claro          emerald → verde (sucesso, ativo)
+     teal    → verde-água          violet  → cinza ardósia
+     amber   → bordô suave (prazo, atenção)
+     orange, red → vermelho bordô (erro, perigo): nada de laranja nem
+               vermelho de semáforo (pedido de 2026-12-13)
+   Para levar ao app inteiro, basta pôr `aurora` no contêiner raiz.
+   ========================================================================== */
+.dark .aurora {
+  --sc-linha: #3b76ff;
+  --sc-positivo: #29d09b;
+  --sc-atencao: #29abe2;
+  --sc-risco: #3d5ba9;
+  --sc-negativo: #c03a5c;
+  --sc-prazo: #b25570;
+  --sc-positivo-tinta: #06302a;
+
+  --color-blue-100: #d4effb;
+  --color-blue-200: #b0e2f6;
+  --color-blue-300: #7fcff0;
+  --color-blue-400: #4bbbe8;
+  --color-blue-500: #29abe2;
+  --color-blue-600: #3d5ba9;
+  --color-blue-900: #1b2a4f;
+  --color-blue-950: #111a31;
+
+  --color-sky-100: #d4effb;
+  --color-sky-200: #b0e2f6;
+  --color-sky-300: #7fcff0;
+  --color-sky-400: #29abe2;
+  --color-sky-500: #1f96c9;
+
+  --color-emerald-100: #d3f6ea;
+  --color-emerald-200: #aaeed6;
+  --color-emerald-300: #7fe3c1;
+  --color-emerald-400: #29d09b;
+  --color-emerald-450: #2bc39b;
+  --color-emerald-500: #2bc39b;
+  --color-emerald-600: #1c9c78;
+  --color-emerald-900: #0d3a30;
+  --color-emerald-950: #08241e;
+
+  --color-teal-100: #cdeff0;
+  --color-teal-200: #9fdde0;
+  --color-teal-300: #6cc8cf;
+  --color-teal-400: #1f9fa6;
+
+  --color-violet-100: #dce6ee;
+  --color-violet-200: #bccdd9;
+  --color-violet-300: #9bb4c6;
+  --color-violet-400: #7d9bb2;
+  --color-violet-500: #466e8a;
+  --color-violet-600: #3a5c74;
+
+  --color-amber-100: #f5d5de;
+  --color-amber-200: #ecbccb;
+  --color-amber-300: #e09aae;
+  --color-amber-400: #c96b86;
+  --color-amber-500: #b25570;
+  --color-amber-550: #a84d67;
+  --color-amber-600: #9c445e;
+
+  --color-orange-200: #f3c0ce;
+  --color-orange-300: #e8889f;
+  --color-orange-400: #d4567a;
+  --color-orange-500: #c03a5c;
+  --color-orange-600: #a32f4e;
+  --color-orange-900: #3d1420;
+
+  --color-red-200: #f3c0ce;
+  --color-red-300: #e8889f;
+  --color-red-400: #d4567a;
+  --color-red-500: #c03a5c;
+  --color-red-600: #a32f4e;
+}
+
+/* Tema claro: os mesmos matizes, escurecidos para manter contraste AA como texto. */
+:root:not(.dark) .aurora {
+  --sc-linha: #3b76ff;
+  --sc-positivo: #128a66;
+  --sc-atencao: #0f6f9c;
+  --sc-risco: #3d5ba9;
+  --sc-negativo: #8b1e3f;
+  --sc-prazo: #9c4a62;
+  --sc-positivo-tinta: #ffffff;
+
+  --color-blue-100: #233f7d;
+  --color-blue-200: #233f7d;
+  --color-blue-300: #2c4a92;
+  --color-blue-400: #33519e;
+  --color-blue-500: #3d5ba9;
+  --color-blue-600: #34509a;
+  --color-blue-900: #dfe7f6;
+  --color-blue-950: #eff3fb;
+
+  --color-sky-100: #0b5b80;
+  --color-sky-200: #0b5b80;
+  --color-sky-300: #0b5b80;
+  --color-sky-400: #0f6f9c;
+  --color-sky-500: #0f6f9c;
+
+  --color-emerald-100: #0b5e48;
+  --color-emerald-200: #0b5e48;
+  --color-emerald-300: #0b5e48;
+  --color-emerald-400: #0d7055;
+  --color-emerald-450: #0d7055;
+  --color-emerald-500: #11805f;
+  --color-emerald-600: #0d7055;
+  --color-emerald-900: #d3f4e8;
+  --color-emerald-950: #ebfaf4;
+
+  --color-teal-100: #0e5f66;
+  --color-teal-200: #0e5f66;
+  --color-teal-300: #0e5f66;
+  --color-teal-400: #127078;
+
+  --color-violet-100: #304f65;
+  --color-violet-200: #304f65;
+  --color-violet-300: #304f65;
+  --color-violet-400: #3a5c74;
+  --color-violet-500: #466e8a;
+  --color-violet-600: #3a5c74;
+
+  --color-amber-100: #7d2440;
+  --color-amber-200: #7d2440;
+  --color-amber-300: #7d2440;
+  --color-amber-400: #8b2b48;
+  --color-amber-500: #8b2b48;
+  --color-amber-550: #84284a;
+  --color-amber-600: #7d2440;
+
+  --color-orange-200: #6e1530;
+  --color-orange-300: #7a1a37;
+  --color-orange-400: #8b1e3f;
+  --color-orange-500: #8b1e3f;
+  --color-orange-600: #7a1a37;
+  --color-orange-900: #f8e1e8;
+
+  --color-red-200: #6e1530;
+  --color-red-300: #7a1a37;
+  --color-red-400: #8b1e3f;
+  --color-red-500: #8b1e3f;
+  --color-red-600: #7a1a37;
+}
+
+/* Botão principal da aurora: degradê petróleo → verde-água, sem brilho. A sombra
+   do texto é curta e escura só para o branco ler sobre a ponta verde. */
+.botao-aurora {
+  background-image: linear-gradient(135deg, #14789d, #2bc39b);
+  text-shadow: 0 1px 1px rgb(6 48 52 / 0.45);
+}
+.botao-aurora:hover { background-image: linear-gradient(135deg, #1784ad, #33cfa6); }

@@ -1,15 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Mail, Phone, UserRound, X } from 'lucide-react';
+import { Loader2, UserRound, X } from 'lucide-react';
 import ControleSegmentado from '../ControleSegmentado';
-import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, FOCO, LINK, Lista } from '../gamificacao/ui';
-import { contatoEfetivo, formatarCelular, hojeBrasilia, montarClientes, nomeUnidade } from '../../lib/sucessoCliente';
+import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, FOCO, LINK, Lista } from './kit';
+import { contatoEfetivo, formatarCelular, hojeBrasilia, montarClientes, nomeUnidade, solicitarNovaTarefaSc } from '../../lib/sucessoCliente';
 import { CHAVE_PESQUISAS, carregarPesquisas } from '../../lib/scPesquisaApi';
-import { CHAVE_TRATATIVAS, anotarTratativa, atualizarTratativa, carregarResposta } from '../../lib/scTratativaApi';
-import { STATUS_TRATATIVA, atrasada, prazoRelativo, valorResposta, type StatusTratativa, type TratativaSc } from '../../lib/scTratativa';
-import { useBaseSc, useResponsaveisSc } from './dados';
+import { CHAVE_TRATATIVAS, anotarTratativa, atualizarTratativa, carregarResposta, reabrirTratativa } from '../../lib/scTratativaApi';
+import { STATUS_TRATATIVA, atrasada, faltaParaResolver, prazoRelativo, reincidente, valorResposta, type StatusTratativa, type TratativaSc } from '../../lib/scTratativa';
+import Copiavel from './Copiavel';
+import { useBaseSc, useResponsaveisSc, useTratativasSc } from './dados';
+import { Anexos, Classificacao, Contatos } from './CicloTratativa';
 import { SeloNota } from './SeloFase';
 import ClientePainel from './ClientePainel';
+import LimiteParte from './LimiteParte';
 
 // Uma tratativa: andamento (status, responsável, prazo), o que o cliente
 // respondeu, como falar com ele e o histórico com as anotações.
@@ -33,7 +36,9 @@ export default function TratativaPainel({ tratativa: t, podeEditar, onFechar }: 
   const pesquisas = useQuery({ queryKey: CHAVE_PESQUISAS, queryFn: carregarPesquisas, staleTime: 30_000 });
   const resposta = useQuery({ queryKey: [...CHAVE_TRATATIVAS, 'resposta', t.resposta_id], queryFn: () => carregarResposta(t.resposta_id) });
   const qc = useQueryClient();
+  const todas = useTratativasSc();
   const [perfilAberto, setPerfilAberto] = useState(false);
+  const ehReincidente = reincidente(t, todas.data ?? []);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !perfilAberto) onFechar(); };
@@ -66,6 +71,20 @@ export default function TratativaPainel({ tratativa: t, podeEditar, onFechar }: 
               {[nomePesquisa, reserva && `${reserva.empreendimento} · ${nomeUnidade(reserva)}`, `aberta em ${dataHora(t.aberta_em)}`]
                 .filter(Boolean).join(' · ')}
             </p>
+            {(ehReincidente || !!t.reaberturas) && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-caption text-amber-300">
+                {ehReincidente && <span>Reincidente: mesma unidade e categoria em até 90 dias</span>}
+                {!!t.reaberturas && <span>Reaberta {t.reaberturas} {t.reaberturas === 1 ? 'vez' : 'vezes'}</span>}
+              </p>
+            )}
+            {podeEditar && t.status !== 'resolvida' && (
+              <button type="button" className={`${LINK} mt-2`}
+                onClick={() => solicitarNovaTarefaSc({
+                  titulo: `Tratativa: ${reserva ? `${reserva.empreendimento} · ${nomeUnidade(reserva)}` : 'acompanhar atendimento'}`,
+                  descricao: 'Tarefa criada no Sucesso do Cliente. Os detalhes do atendimento estão na tratativa, no Orbit.',
+                  idpessoa: t.idpessoa_cv, idreserva: t.idreserva_cv, tratativa: t.id,
+                })}>Criar tarefa</button>
+            )}
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar"
             className={`shrink-0 size-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#1f1f23] ${FOCO}`}>
@@ -74,8 +93,15 @@ export default function TratativaPainel({ tratativa: t, podeEditar, onFechar }: 
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 flex flex-col gap-7">
-          <Andamento t={t} podeEditar={podeEditar} usuarios={usuarios.data ?? []} nomeUsuario={usuarios.nome} onSalvo={recarregar} />
+          <LimiteParte nome="Andamento">
+            <Andamento t={t} podeEditar={podeEditar} usuarios={usuarios.data ?? []} nomeUsuario={usuarios.nome} onSalvo={recarregar} />
+          </LimiteParte>
 
+          <LimiteParte nome="Classificação">
+            <Classificacao t={t} podeEditar={podeEditar} onSalvo={recarregar} />
+          </LimiteParte>
+
+          <LimiteParte nome="O que o cliente respondeu">
           <section className="flex flex-col gap-2">
             <h3 className="text-heading font-semibold text-zinc-200">O que o cliente respondeu</h3>
             <div className={`${CAIXA} p-3 flex flex-col gap-2`}>
@@ -96,13 +122,15 @@ export default function TratativaPainel({ tratativa: t, podeEditar, onFechar }: 
               )}
             </div>
           </section>
+          </LimiteParte>
 
+          <LimiteParte nome="Contato">
           <section className="flex flex-col gap-2">
             <h3 className="text-heading font-semibold text-zinc-200">Contato</h3>
             {contato && (contato.email || contato.celular) ? (
               <div className="flex flex-col gap-1 text-body text-zinc-300">
-                {contato.email && <span className="inline-flex items-center gap-2"><Mail size={14} className="text-zinc-500" aria-hidden />{contato.email}</span>}
-                {contato.celular && <span className="inline-flex items-center gap-2"><Phone size={14} className="text-zinc-500" aria-hidden />{formatarCelular(contato.celular)}</span>}
+                {contato.email && <span className="self-start max-w-full"><Copiavel texto={contato.email} rotulo="e-mail"><span className="truncate">{contato.email}</span></Copiavel></span>}
+                {contato.celular && <span className="self-start"><Copiavel texto={formatarCelular(contato.celular)} rotulo="celular">{formatarCelular(contato.celular)}</Copiavel></span>}
               </div>
             ) : <p className="text-caption text-zinc-500">Sem e-mail nem celular no cadastro.</p>}
             {cliente && (
@@ -111,8 +139,19 @@ export default function TratativaPainel({ tratativa: t, podeEditar, onFechar }: 
               </button>
             )}
           </section>
+          </LimiteParte>
 
-          <Historico t={t} podeEditar={podeEditar} nomeUsuario={usuarios.nome} onSalvo={recarregar} />
+          <LimiteParte nome="Contatos com o cliente">
+            <Contatos t={t} podeEditar={podeEditar} nomeUsuario={usuarios.nome} onSalvo={recarregar} />
+          </LimiteParte>
+
+          <LimiteParte nome="Anexos">
+            <Anexos t={t} podeEditar={podeEditar} />
+          </LimiteParte>
+
+          <LimiteParte nome="Histórico">
+            <Historico t={t} podeEditar={podeEditar} nomeUsuario={usuarios.nome} onSalvo={recarregar} />
+          </LimiteParte>
         </div>
       </aside>
 
@@ -133,13 +172,17 @@ function Andamento({ t, podeEditar, usuarios, nomeUsuario, onSalvo }: {
   onSalvo: () => Promise<void>;
 }) {
   const [status, setStatus] = useState<StatusTratativa>(t.status);
-  const [desfecho, setDesfecho] = useState('');
+  const [causa, setCausa] = useState(t.causa ?? '');
+  const [solucao, setSolucao] = useState(t.solucao ?? '');
+  const [reabrindo, setReabrindo] = useState(false);
+  const [motivo, setMotivo] = useState('');
   const [prazo, setPrazo] = useState(paraCampo(t.prazo));
   const [salvando, setSalvando] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const agora = Date.now();
 
   useEffect(() => { setStatus(t.status); setPrazo(paraCampo(t.prazo)); }, [t.status, t.prazo]);
+  useEffect(() => { setCausa(t.causa ?? ''); setSolucao(t.solucao ?? ''); }, [t.causa, t.solucao]);
 
   async function salvar(chave: string, p: Parameters<typeof atualizarTratativa>[1], ok: string) {
     setSalvando(chave);
@@ -148,7 +191,6 @@ function Andamento({ t, podeEditar, usuarios, nomeUsuario, onSalvo }: {
       await atualizarTratativa(t.id, p);
       await onSalvo();
       setMsg({ ok: true, texto: ok });
-      if (p.status === 'resolvida') setDesfecho('');
     } catch (e) {
       setMsg({ ok: false, texto: (e as Error).message });
       setStatus(t.status);
@@ -158,7 +200,7 @@ function Andamento({ t, podeEditar, usuarios, nomeUsuario, onSalvo }: {
 
   function mudarStatus(s: StatusTratativa) {
     setStatus(s);
-    if (s === 'resolvida' || s === t.status) return; // resolver pede o desfecho antes
+    if (s === 'resolvida' || s === t.status) return; // resolver pede causa e solução antes
     void salvar('status', { status: s }, `Status: ${STATUS_TRATATIVA[s]}.`);
   }
 
@@ -171,29 +213,60 @@ function Andamento({ t, podeEditar, usuarios, nomeUsuario, onSalvo }: {
   return (
     <section className="flex flex-col gap-4">
       <h3 className="text-heading font-semibold text-zinc-200">Andamento</h3>
-      <div className={podeEditar ? '' : 'pointer-events-none opacity-60'}>
+      <div className={podeEditar && t.status !== 'resolvida' ? '' : 'pointer-events-none opacity-60'}>
         <ControleSegmentado<StatusTratativa> ariaLabel="Status da tratativa" valor={status} onChange={mudarStatus}
           opcoes={(['aberta', 'em_andamento', 'resolvida'] as StatusTratativa[]).map(s => ({ id: s, label: STATUS_TRATATIVA[s] }))} />
       </div>
 
       {status === 'resolvida' && t.status !== 'resolvida' && podeEditar && (
         <div className="flex flex-col gap-2">
-          <textarea className={AREA_TEXTO} rows={3} maxLength={4000} value={desfecho} onChange={e => setDesfecho(e.target.value)}
-            placeholder="Como foi resolvida? (obrigatório)" aria-label="Desfecho" />
+          <label className="flex flex-col gap-1">
+            <span className="text-caption text-zinc-400">Causa (obrigatória)</span>
+            <textarea className={AREA_TEXTO} rows={2} maxLength={4000} value={causa} onChange={e => setCausa(e.target.value)}
+              placeholder="O que provocou o problema?" aria-label="Causa" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-caption text-zinc-400">Solução (obrigatória)</span>
+            <textarea className={AREA_TEXTO} rows={3} maxLength={4000} value={solucao} onChange={e => setSolucao(e.target.value)}
+              placeholder="Como foi resolvida?" aria-label="Solução" />
+          </label>
+          {faltaParaResolver({ causa, solucao }) && <span className="text-caption text-zinc-500">{faltaParaResolver({ causa, solucao })}</span>}
           <div className="flex gap-2">
-            <button type="button" className={BOTAO_PRIMARIO} disabled={!desfecho.trim() || salvando === 'status'}
-              onClick={() => salvar('status', { status: 'resolvida', desfecho }, 'Tratativa resolvida.')}>
+            <button type="button" className={BOTAO_PRIMARIO} disabled={!!faltaParaResolver({ causa, solucao }) || salvando === 'status'}
+              onClick={() => salvar('status', { status: 'resolvida', causa, solucao }, 'Tratativa resolvida.')}>
               {salvando === 'status' && <Loader2 size={14} className="animate-spin" aria-hidden />} Marcar como resolvida
             </button>
             <button type="button" className={BOTAO} onClick={() => setStatus(t.status)}>Cancelar</button>
           </div>
         </div>
       )}
-      {t.status === 'resolvida' && t.desfecho && (
-        <p className={`${CAIXA} px-3 py-2 text-body text-zinc-300 whitespace-pre-wrap`}>
+      {t.status === 'resolvida' && (t.desfecho || t.solucao) && (
+        <div className={`${CAIXA} px-3 py-2 text-body text-zinc-300 whitespace-pre-wrap flex flex-col gap-1.5`}>
           <span className="block text-caption text-zinc-500">Resolvida em {dataHora(t.resolvida_em!)} por {nomeUsuario(t.resolvida_por)}</span>
-          {t.desfecho}
-        </p>
+          {t.causa && <span><span className="text-caption text-zinc-500">Causa: </span>{t.causa}</span>}
+          <span><span className="text-caption text-zinc-500">Solução: </span>{t.solucao ?? t.desfecho}</span>
+        </div>
+      )}
+      {t.status === 'resolvida' && podeEditar && (
+        reabrindo ? (
+          <div className="flex flex-col gap-2">
+            <textarea className={AREA_TEXTO} rows={3} maxLength={4000} value={motivo} onChange={e => setMotivo(e.target.value)}
+              placeholder="Por que está reabrindo? (obrigatório)" aria-label="Motivo da reabertura" />
+            <span className="text-caption text-zinc-500">O prazo novo segue a regra desta tratativa e os avisos de prazo voltam a valer.</span>
+            <div className="flex gap-2">
+              <button type="button" className={BOTAO_PRIMARIO} disabled={!motivo.trim() || salvando === 'reabrir'}
+                onClick={async () => {
+                  setSalvando('reabrir'); setMsg(null);
+                  try { await reabrirTratativa(t.id, motivo); await onSalvo(); setMotivo(''); setReabrindo(false); setMsg({ ok: true, texto: 'Tratativa reaberta.' }); }
+                  catch (e) { setMsg({ ok: false, texto: (e as Error).message }); }
+                  setSalvando(null);
+                }}>
+                {salvando === 'reabrir' && <Loader2 size={14} className="animate-spin" aria-hidden />} Reabrir tratativa
+              </button>
+              <button type="button" className={BOTAO} onClick={() => { setReabrindo(false); setMotivo(''); }}>Cancelar</button>
+            </div>
+          </div>
+        ) : <button type="button" className={`${BOTAO} self-start`} onClick={() => setReabrindo(true)}>Reabrir tratativa</button>
       )}
 
       <div className="grid sm:grid-cols-2 gap-3">
@@ -264,7 +337,7 @@ function Historico({ t, podeEditar, nomeUsuario, onSalvo }: {
         </div>
       )}
       <ol className="flex flex-col gap-3">
-        {[...t.sc_tratativa_notas].reverse().map(n => (
+        {[...(t.sc_tratativa_notas ?? [])].reverse().map(n => (
           <li key={n.id} className={n.tipo === 'nota' ? `${CAIXA} px-3 py-2` : 'px-3'}>
             <p className={`text-body whitespace-pre-wrap ${n.tipo === 'nota' ? 'text-zinc-200' : 'text-zinc-400'}`}>{n.texto}</p>
             <p className="text-caption text-zinc-500">{n.autor ? nomeUsuario(n.autor) : 'Automático'} · {dataHora(n.criada_em)}</p>

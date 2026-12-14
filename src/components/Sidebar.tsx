@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
-  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, Trophy, HeartHandshake, Gauge, LucideIcon,
+  MapPin, Headset, Settings as SettingsIcon, ChevronLeft, ChevronRight, LogOut, Inbox, Search, Receipt, BarChart2, Home, Share2, CheckSquare, Folder, FileSignature, LineChart, Table2, CreditCard, PieChart, Trophy, HeartHandshake, Gauge, LifeBuoy, Route, HardHat, LucideIcon,
 } from 'lucide-react';
 import { Task, Project } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -93,8 +93,11 @@ export default function Sidebar({
     {
       titulo: 'Sucesso do Cliente',
       itens: [
-        { id: 'sc_clientes', label: 'Clientes', icon: HeartHandshake, visivel: pode('sucesso_cliente') },
         { id: 'sc_indicadores', label: 'Indicadores', icon: Gauge, visivel: podeAlgum(['sucesso_cliente', 'sucesso_cliente_indicadores']) },
+        { id: 'sc_clientes', label: 'Clientes', icon: HeartHandshake, visivel: pode('sucesso_cliente') },
+        { id: 'sc_tratativas', label: 'Tratativas', icon: LifeBuoy, visivel: pode('sucesso_cliente') },
+        { id: 'sc_jornada', label: 'Jornada', icon: Route, visivel: pode('sucesso_cliente') },
+        { id: 'sc_obra', label: 'Obra e entrega', icon: HardHat, visivel: pode('sucesso_cliente') },
       ],
     },
     {

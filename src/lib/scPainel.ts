@@ -32,6 +32,8 @@ export interface FiltrosPainel {
   empreendimentos: number[];
   pesquisas: string[];
   fases: string[];
+  /** Incluir os registros fictícios (dados de teste). Padrão: não. */
+  ficticios?: boolean;
 }
 
 export interface Metricas {
@@ -179,8 +181,15 @@ export function descreverFiltros(f: FiltrosPainel, opcoes: DadosPainel['opcoes']
     `Empreendimentos: ${lista(f.empreendimentos, new Map(opcoes.empreendimentos.map(e => [String(e.id), e.nome])), 'todos')}`,
     `Pesquisas: ${lista(f.pesquisas, new Map(opcoes.pesquisas.map(p => [p.id, p.nome])), 'todas')}`,
     `Fases da jornada: ${lista(f.fases, new Map(Object.entries(ROTULO_FASE)), 'todas')}`,
+    // Arquivo com dados fictícios nunca pode passar por real (pode chegar à diretoria).
+    ...(f.ficticios ? [AVISO_FICTICIOS] : []),
   ];
 }
+
+export const AVISO_FICTICIOS = 'Atenção: inclui dados fictícios de demonstração — não use estes números como reais.';
+
+/** Nome de arquivo com a marca dos dados fictícios, quando ligados. */
+export const nomeArquivoPainel = (base: string, f: Pick<FiltrosPainel, 'ficticios'>) => (f.ficticios ? `${base}-com-ficticios` : base);
 
 // ── Tabelas para Excel, CSV e PDF ────────────────────────────────────────────
 
@@ -252,4 +261,14 @@ export function paraCsv(cabecalho: string[], linhas: Celula[][]): string {
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return '﻿' + [cabecalho, ...linhas].map(l => l.map(celula).join(';')).join('\r\n');
+}
+
+/**
+ * "% no prazo" considera SÓ as tratativas já resolvidas: as abertas (mesmo vencidas)
+ * não entram na conta. O texto deixa isso explícito para não parecer 100% de tudo.
+ */
+export function textoNoPrazo(m: { resolvidas: number; pendentes: number; noPrazoPct: number | null }): string | null {
+  if (m.noPrazoPct == null) return null;
+  const abertas = m.pendentes > 0 ? `; ${m.pendentes} ${m.pendentes === 1 ? 'ainda aberta' : 'ainda abertas'}, fora da conta` : '';
+  return `${m.noPrazoPct}% das resolvidas no prazo (${m.resolvidas} ${m.resolvidas === 1 ? 'resolvida' : 'resolvidas'}${abertas})`;
 }

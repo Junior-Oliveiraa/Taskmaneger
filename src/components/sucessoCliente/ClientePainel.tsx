@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, X } from 'lucide-react';
+import { Building2, Loader2, X } from 'lucide-react';
+import { CHAVE_PESQUISAS, carregarConvitesPessoa } from '../../lib/scPesquisaApi';
 import ControleSegmentado from '../ControleSegmentado';
-import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, FOCO } from '../gamificacao/ui';
+import { AREA_TEXTO, BOTAO, BOTAO_PRIMARIO, CAIXA, CAMPO, FOCO } from './kit';
 import {
-  dataBr, documentoMascarado, formatarCelular, hojeBrasilia, nomeUnidade, recebePesquisa, reservaEncerrada,
+  dataBr, formatarCelular, hojeBrasilia, nomeCliente, nomeEmpreendimento, nomeUnidade, recebePesquisa, reservaEncerrada,
   type ClienteLinha, type UnidadeDoCliente,
 } from '../../lib/sucessoCliente';
 import {
   CHAVE_SC, carregarAlteracoes, definirRecebe, salvarContato, salvarDatas, type AlteracaoSc, type BaseSc,
 } from '../../lib/sucessoClienteApi';
-import { useRecarregarSc, useTratativasSc } from './dados';
+import { useEmpreendimentosSc, useRecarregarSc, useTratativasSc } from './dados';
+import { IndicadoresCliente, PerfilClienteForm } from './TopoCliente';
 import { SeloFase } from './SeloFase';
 import PesquisasCliente from './PesquisasCliente';
 import ResumoCliente from './ResumoCliente';
+import LimiteParte from './LimiteParte';
 import TratativasCliente from './TratativasCliente';
+import Aurora from './Aurora';
+import { AURORA, AURORA_DEGRADE } from './cores';
 
 // Perfil do cliente. Fase 1: dados do CV, contato (CV × corrigido no Orbit),
 // canal preferido, bloqueio, unidades com os demais compradores e as datas
@@ -24,7 +29,15 @@ import TratativasCliente from './TratativasCliente';
 // visitas e alterações no Orbit) e as tratativas do cliente.
 
 type Canal = 'auto' | 'whatsapp' | 'email';
-type Parte = 'resumo' | 'pesquisas' | 'tratativas' | 'cadastro';
+export type Parte = 'resumo' | 'pesquisas' | 'tratativas' | 'cadastro';
+const NOME_PARTE: Record<Parte, string> = { resumo: 'Resumo', pesquisas: 'Pesquisas', tratativas: 'Tratativas', cadastro: 'Cadastro' };
+const PARTES: Parte[] = ['resumo', 'pesquisas', 'tratativas', 'cadastro'];
+
+/** Iniciais do nome (primeiro e último), para o avatar. */
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  return ((partes[0]?.[0] ?? '') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase() || '?';
+};
 
 export default function ClientePainel({ cliente, base, podeEditar, onFechar }: {
   cliente: ClienteLinha;
@@ -36,7 +49,16 @@ export default function ClientePainel({ cliente, base, podeEditar, onFechar }: {
   const [parte, setParte] = useState<Parte>('resumo');
   const alteracoes = useAlteracoes(cliente);
   const tratativas = useTratativasSc();
-  const pendentes = (tratativas.data ?? []).filter(t => t.idpessoa_cv === p.idpessoa_cv && t.status !== 'resolvida').length;
+  const doCliente = (tratativas.data ?? []).filter(t => t.idpessoa_cv === p.idpessoa_cv);
+  const pendentes = doCliente.filter(t => t.status !== 'resolvida').length;
+  // Mesma consulta das pesquisas do cliente (cache compartilhado): contagem da aba.
+  const convites = useQuery({ queryKey: [...CHAVE_PESQUISAS, 'cliente', p.idpessoa_cv], queryFn: () => carregarConvitesPessoa(p.idpessoa_cv) });
+  // Nome do empreendimento como na lista (o do Orbit, ou o nome curto).
+  const emps = useEmpreendimentosSc();
+  const nomeEmp = (id: number, nomeCv: string) => nomeEmpreendimento(emps.data?.find(e => e.idempreendimento_cv === id), nomeCv);
+  // No topo, as unidades ativas; só com distrato, mostra todas (riscadas).
+  const ativas = cliente.unidades.filter(u => u.fase !== 'encerrada');
+  const unidadesTopo = ativas.length ? ativas : cliente.unidades;
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
@@ -48,16 +70,33 @@ export default function ClientePainel({ cliente, base, podeEditar, onFechar }: {
     <div className="fixed inset-0 z-[100] flex justify-end bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onFechar}>
       <aside
         role="dialog" aria-modal="true" aria-label={`Cliente ${p.nome}`}
-        className="h-full w-full max-w-[620px] bg-[#0f0f11] border-l border-zinc-900 shadow-2xl flex flex-col"
+        className="h-full w-full md:w-1/2 md:min-w-[640px] bg-[#0f0f11] border-l border-zinc-900 shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()}
       >
-        <header className="flex items-start justify-between gap-3 px-5 py-4 border-b border-zinc-900">
-          <div className="min-w-0">
-            <h2 className="text-title font-semibold text-zinc-50 truncate">{p.nome}</h2>
-            <p className="mt-1 text-caption text-zinc-400">
-              {[documentoMascarado(p.tipo_pessoa, p.documento_final), cliente.titular ? 'Titular' : 'Comprador associado',
-                `${cliente.unidades.length} ${cliente.unidades.length === 1 ? 'unidade' : 'unidades'}`].filter(Boolean).join(' · ')}
-            </p>
+        <header className="relative isolate overflow-hidden flex items-center justify-between gap-3 px-6 py-5 border-b border-zinc-900">
+          <Aurora intensidade={1.3} className="h-full" />
+          <div className="min-w-0 flex items-center gap-4">
+            {/* Anel em degradê aurora (como o anel da referência). */}
+            <span aria-hidden className="size-12 shrink-0 rounded-full p-[2px]"
+              style={{ background: `conic-gradient(from 200deg, ${AURORA.azul}, ${AURORA.azulClaro}, ${AURORA.verdeAgua}, ${AURORA.verde}, ${AURORA.azul})` }}>
+              <span className="size-full inline-flex items-center justify-center rounded-full bg-[#0f0f11] text-body font-semibold text-zinc-50">
+                {iniciais(nomeCliente(p.nome))}
+              </span>
+            </span>
+            <div className="min-w-0 flex flex-col gap-1">
+              <h2 className="text-title font-semibold text-zinc-50 truncate" title={nomeCliente(p.nome)}>{nomeCliente(p.nome)}</h2>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body text-zinc-400" aria-label="Empreendimento e unidade">
+                {unidadesTopo.map(u => (
+                  <li key={u.reserva.idreserva_cv} className={`inline-flex items-center gap-1.5 ${u.fase === 'encerrada' ? 'text-zinc-500 line-through decoration-zinc-600' : ''}`}>
+                    <Building2 size={14} className="shrink-0 text-zinc-500" aria-hidden />
+                    {nomeEmp(u.reserva.idempreendimento_cv, u.reserva.empreendimento)}
+                    <span className="text-zinc-600">·</span>
+                    {/* Só a unidade, sem a torre/bloco. */}
+                    {u.reserva.unidade || nomeUnidade(u.reserva)}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar"
             className={`shrink-0 size-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#1f1f23] ${FOCO}`}>
@@ -65,20 +104,38 @@ export default function ClientePainel({ cliente, base, podeEditar, onFechar }: {
           </button>
         </header>
 
-        <div className="px-5 pt-4">
-          <ControleSegmentado<Parte> ariaLabel="Partes do perfil" valor={parte} onChange={setParte}
-            opcoes={[
-              { id: 'resumo', label: 'Resumo' },
-              { id: 'pesquisas', label: 'Pesquisas' },
-              { id: 'tratativas', label: 'Tratativas', contagem: pendentes || undefined, alerta: pendentes },
-              { id: 'cadastro', label: 'Cadastro' },
-            ]} />
-        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-7">
+          <div className="flex flex-col gap-4">
+            <IndicadoresCliente cliente={cliente} />
+            <PerfilClienteForm cliente={cliente} podeEditar={podeEditar} />
+          </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 flex flex-col gap-7">
-          {parte === 'resumo' && <ResumoCliente cliente={cliente} alteracoes={alteracoes} />}
+          <div role="tablist" aria-label="Partes do perfil" className="-mb-3 flex gap-6 overflow-x-auto border-b border-zinc-800">
+            {PARTES.map(id => {
+              const ativa = parte === id;
+              const contagem = id === 'pesquisas' ? convites.data?.length : id === 'tratativas' ? doCliente.length : undefined;
+              return (
+                <button key={id} type="button" role="tab" aria-selected={ativa} onClick={() => setParte(id)}
+                  className={`relative inline-flex items-center gap-2 whitespace-nowrap pb-3 pt-1 text-body transition-colors rounded-t ${FOCO} ${
+                    ativa ? 'font-medium text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
+                  {ativa && <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 rounded-full" style={{ background: AURORA_DEGRADE }} />}
+                  {NOME_PARTE[id]}
+                  {contagem != null && (
+                    <span className={`min-w-5 rounded-full px-1.5 text-caption tabular-nums ${
+                      id === 'tratativas' && pendentes ? '' : 'bg-zinc-800 text-zinc-400'}`}
+                      style={id === 'tratativas' && pendentes ? { background: `color-mix(in srgb, ${AURORA.prazo} 18%, transparent)`, color: AURORA.prazo } : undefined}
+                      title={id === 'tratativas' && pendentes ? `${pendentes} pendente${pendentes === 1 ? '' : 's'}` : undefined}>
+                      {contagem}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <LimiteParte nome={NOME_PARTE[parte]} chave={parte}>
+          {parte === 'resumo' && <ResumoCliente cliente={cliente} alteracoes={alteracoes} podeEditar={podeEditar} onIrPara={setParte} />}
           {parte === 'pesquisas' && <PesquisasCliente cliente={cliente} podeEditar={podeEditar} />}
-          {parte === 'tratativas' && <TratativasCliente cliente={cliente} onFechar={onFechar} />}
+          {parte === 'tratativas' && <TratativasCliente cliente={cliente} podeEditar={podeEditar} onFechar={onFechar} />}
           {parte === 'cadastro' && (
             <>
               <SecaoContato cliente={cliente} podeEditar={podeEditar} />
@@ -90,6 +147,7 @@ export default function ClientePainel({ cliente, base, podeEditar, onFechar }: {
               </section>
             </>
           )}
+          </LimiteParte>
         </div>
       </aside>
     </div>
@@ -272,7 +330,8 @@ function CartaoUnidade({ u, base, podeEditar, idpessoa }: { u: UnidadeDoCliente;
 
 const CAMPOS: Record<string, string> = {
   email_manual: 'E-mail', celular_manual: 'Celular', canal_preferido: 'Canal preferido', bloqueado: 'Bloqueio',
-  bloqueio_motivo: 'Motivo do bloqueio', recebe_pesquisa: 'Recebe pesquisas', data_vistoria: 'Vistoria', data_chaves: 'Entrega das chaves',
+  bloqueio_motivo: 'Motivo do bloqueio', como_chamar: 'Como prefere ser chamado', profissao: 'Profissão',
+  data_nascimento: 'Data de nascimento', interesses: 'Interesses', observacoes: 'Observações', recebe_pesquisa: 'Recebe pesquisas', data_vistoria: 'Vistoria', data_chaves: 'Entrega das chaves',
 };
 
 function valorLegivel(campo: string, v: unknown): string {
@@ -295,5 +354,6 @@ function useAlteracoes(cliente: ClienteLinha) {
     Object.keys(a.depois ?? {}).filter(k => k in CAMPOS).map(k => ({
       id: `${a.id}-${k}`, em: a.em, usuario: a.usuario,
       texto: `${CAMPOS[k]}: ${valorLegivel(k, a.antes?.[k])} → ${valorLegivel(k, a.depois?.[k])}`,
+      campo: CAMPOS[k], antes: valorLegivel(k, a.antes?.[k]), depois: valorLegivel(k, a.depois?.[k]),
     }))), [q.data]);
 }

@@ -10,9 +10,11 @@ import {
   Moon, 
   Sun,
   X,
-  FileCheck2
+  FileCheck2,
+  UserRound
 } from 'lucide-react';
 import { Task, Project, ViewType } from '../types';
+import { useBuscaClientes } from './sucessoCliente/buscaGlobal';
 
 interface CommandBarProps {
   isOpen: boolean;
@@ -25,6 +27,8 @@ interface CommandBarProps {
   onNewTask: () => void;
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
+  /** Busca de clientes (Sucesso do Cliente): só para quem tem acesso aos dados de clientes. */
+  clientes?: { permitido: boolean; onAbrir: (idpessoa: number) => void };
 }
 
 export default function CommandBar({
@@ -37,12 +41,14 @@ export default function CommandBar({
   onSelectTaskViewType,
   onNewTask,
   isDarkMode,
-  onToggleDarkMode
+  onToggleDarkMode,
+  clientes
 }: CommandBarProps) {
   const [search, setSearch] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const clientesAchados = useBuscaClientes(search, !!clientes?.permitido, isOpen);
 
   // Close command bar on escape or backdrop click
   useEffect(() => {
@@ -73,7 +79,7 @@ export default function CommandBar({
     id: string;
     title: string;
     subtitle?: string;
-    category: 'Vistas' | 'Ações' | 'Tarefas' | 'Empreendimentos';
+    category: 'Vistas' | 'Ações' | 'Tarefas' | 'Empreendimentos' | 'Clientes';
     icon: React.ReactNode;
     action: () => void;
   }
@@ -195,15 +201,25 @@ export default function CommandBar({
     });
   });
 
+  // Clientes já vêm filtrados (nome, unidade, e-mail, celular).
+  const itensClientes: CommandItem[] = clientesAchados.map(c => ({
+    id: `c-${c.id}`,
+    title: c.titulo,
+    subtitle: c.subtitulo,
+    category: 'Clientes' as const,
+    icon: <UserRound size={15} className="text-emerald-400" />,
+    action: () => { clientes?.onAbrir(c.id); onClose(); },
+  }));
+
   // Filter items matching the query
-  const filteredItems = items.filter(item => {
+  const filteredItems = [...items.filter(item => {
     const q = search.toLowerCase();
     return (
       item.title.toLowerCase().includes(q) ||
       (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
       item.category.toLowerCase().includes(q)
     );
-  });
+  }), ...itensClientes];
 
   // Handle keys inside input
   const handleKeyDown = (e: React.KeyboardEvent) => {

@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Loader2, Mail, Send } from 'lucide-react';
-import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CAIXA, CAMPO, CARD, CARTAO, Carregando, Indicador, LINHA, LINK } from '../gamificacao/ui';
+import { BOTAO, BOTAO_PRIMARIO, CAB_TABELA, CAIXA, CAMPO, CARD, CARTAO, Carregando, Indicador, LINHA, LINK } from './kit';
 import ControleSegmentado from '../ControleSegmentado';
 import { CHAVE_SC } from '../../lib/sucessoClienteApi';
 import {
-  carregarConfigEnvio, carregarMensagens, carregarSimulacao, salvarConfigEnvio, webhookBrevoUrl, type ConfigEnvio,
+  carregarConfigEnvio, carregarMensagens, carregarSimulacao, salvarConfigEnvio, webhookBrevoUrl, type ConfigEnvio, type MensagemSc,
 } from '../../lib/scPesquisaApi';
 import { SITUACAO_CANDIDATO, STATUS_MENSAGEM, emailValido, rotuloEvento } from '../../lib/scPesquisa';
+import { semFicticios } from '../../lib/scFicticios';
+import { useModoFicticios, useMostrarFicticios } from './Ficticios';
 import { dataBr } from '../../lib/sucessoCliente';
 
 // Envios (fase 3): modo (simulação × envio real), remetente e horários; a lista
@@ -19,7 +21,7 @@ const CHAVE_SIMULACAO = [...CHAVE_SC, 'simulacao'];
 const CHAVE_MENSAGENS = [...CHAVE_SC, 'mensagens'];
 
 const dataHora = (ts: string | null) =>
-  ts ? new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  ts ? new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function EnviosAba({ podeEditar }: { podeEditar: boolean }) {
   const config = useQuery({ queryKey: CHAVE_CONFIG, queryFn: carregarConfigEnvio });
@@ -61,15 +63,20 @@ function FormConfig({ cfg, podeEditar }: { cfg: ConfigEnvio; podeEditar: boolean
   const [f, setF] = useState(cfg);
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
-  useEffect(() => { setF(cfg); }, [cfg]);
+  // Segunda etapa para ligar o envio real: digitar ENVIAR.
+  const [confirmando, setConfirmando] = useState(false);
+  const [palavra, setPalavra] = useState('');
+  const simulacao = useQuery({ queryKey: [...CHAVE_SC, 'simulacao-confirmacao'], queryFn: () => carregarSimulacao(false), enabled: confirmando });
+  useEffect(() => { setF(cfg); setConfirmando(false); setPalavra(''); }, [cfg]);
 
   const set = (c: Partial<ConfigEnvio>) => { setF(x => ({ ...x, ...c })); setMsg(null); };
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (f.remetente_email && !emailValido(f.remetente_email)) { setMsg({ ok: false, texto: 'E-mail do remetente inválido.' }); return; }
-    if (f.modo === 'envio' && cfg.modo !== 'envio'
-        && !window.confirm('Ligar o envio real? A partir de agora, as pesquisas ativas mandam e-mail para os clientes que atenderem às condições.')) return;
+    const ligando = f.modo === 'envio' && cfg.modo !== 'envio';
+    if (ligando && !confirmando) { setConfirmando(true); setPalavra(''); return; }
+    if (ligando && palavra.trim() !== 'ENVIAR') { setMsg({ ok: false, texto: 'Digite ENVIAR para ligar o envio real.' }); return; }
     setSalvando(true);
     try {
       await salvarConfigEnvio({
@@ -81,7 +88,10 @@ function FormConfig({ cfg, podeEditar }: { cfg: ConfigEnvio; podeEditar: boolean
         envio_inicio: Number(f.envio_inicio),
         envio_fim: Number(f.envio_fim),
         limite_diario: Number(f.limite_diario),
+        limite_cliente_dias: f.limite_cliente_dias ? Number(f.limite_cliente_dias) : null,
+        ...(ligando ? { confirmacao: palavra.trim() } : {}),
       });
+      setConfirmando(false);
       setMsg({ ok: true, texto: 'Configuração salva.' });
       await qc.invalidateQueries({ queryKey: CHAVE_SC });
     } catch (err) {
@@ -126,6 +136,22 @@ function FormConfig({ cfg, podeEditar }: { cfg: ConfigEnvio; podeEditar: boolean
             <button type="button" className={BOTAO} onClick={() => set({ site_url: window.location.origin })}>Usar este</button>
           </span>
         ), 'Base dos links dos e-mails (/pesquisa/...). Use o endereço público, não o localhost.')}
+        {campo('Intervalo mínimo por cliente (dias)', (
+          <input type="number" min={1} max={365} className={`${CAMPO} tabular-nums w-[160px]`} placeholder="Sem limite" value={f.limite_cliente_dias ?? ''}
+            onChange={e => set({ limite_cliente_dias: e.target.value ? Number(e.target.value) : null })} />
+        ), 'Somando todas as pesquisas, o cliente recebe no máximo um convite neste intervalo. Vazio = sem limite. Sugestão: 30.')}
+        {confirmando && f.modo === 'envio' && cfg.modo !== 'envio' && (
+          <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 flex flex-col gap-2 text-body text-amber-200">
+            <p>Ligar o envio real manda e-mail para clientes de verdade.{' '}
+              {simulacao.isLoading ? 'Contando os destinatários…'
+                : simulacao.data ? `Hoje sairiam ${simulacao.data.filter(c => c.situacao === 'enviar').length} convites.`
+                  : 'Não foi possível contar os destinatários.'}</p>
+            <label className="flex flex-col gap-1">
+              <span>Para confirmar, digite ENVIAR e salve de novo.</span>
+              <input className={`${CAMPO} w-[200px]`} value={palavra} autoFocus aria-label="Digite ENVIAR" onChange={e => setPalavra(e.target.value)} />
+            </label>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           {campo('Das (h)', <input type="number" min={0} max={23} className={`${CAMPO} tabular-nums`} value={f.envio_inicio}
             onChange={e => set({ envio_inicio: Number(e.target.value) })} />)}
@@ -180,9 +206,12 @@ function WebhookBrevo() {
 }
 
 function Simulacao({ modo }: { modo: ConfigEnvio['modo'] }) {
-  const sim = useQuery({ queryKey: CHAVE_SIMULACAO, queryFn: carregarSimulacao, staleTime: 60_000 });
+  const ficticios = useMostrarFicticios();
+  const modoFic = useModoFicticios();
+  const sim = useQuery({ queryKey: [...CHAVE_SIMULACAO, ficticios], queryFn: () => carregarSimulacao(ficticios), staleTime: 60_000 });
   const [filtro, setFiltro] = useState<'enviar' | 'nao'>('enviar');
-  const lista = sim.data ?? [];
+  // "Só fictícios": o servidor manda reais e fictícios; aqui ficam só os fictícios.
+  const lista = useMemo(() => semFicticios(sim.data ?? [], modoFic, c => [c.idpessoa_cv, c.idreserva_cv]), [sim.data, modoFic]);
   const contagem = useMemo(() => {
     const c: Record<string, number> = {};
     for (const x of lista) c[x.situacao] = (c[x.situacao] ?? 0) + 1;
@@ -252,7 +281,9 @@ function Simulacao({ modo }: { modo: ConfigEnvio['modo'] }) {
 }
 
 function Mensagens() {
-  const msgs = useQuery({ queryKey: CHAVE_MENSAGENS, queryFn: () => carregarMensagens(200), refetchInterval: 30_000 });
+  const mostrarFic = useModoFicticios();
+  const selecionar = useCallback((l: MensagemSc[]) => semFicticios(l, mostrarFic, m => [m.convite?.idpessoa_cv, m.convite?.idreserva_cv]), [mostrarFic]);
+  const msgs = useQuery({ queryKey: CHAVE_MENSAGENS, queryFn: () => carregarMensagens(200), refetchInterval: 30_000, select: selecionar });
   return (
     <div className={`${CARTAO} p-4 flex flex-col gap-3 min-w-0`}>
       <header><h3 className="text-body font-medium text-zinc-200">Últimas mensagens</h3></header>

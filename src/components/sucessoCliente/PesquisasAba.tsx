@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardList, Info } from 'lucide-react';
-import { CAB_TABELA, CARD, Carregando, FOCO, LINHA, Vazio } from '../gamificacao/ui';
+import { CAB_TABELA, CARD, Carregando, FOCO, LINHA, Vazio } from './kit';
 import { CHAVE_PESQUISAS, carregarPesquisas } from '../../lib/scPesquisaApi';
-import { descricaoGatilho } from '../../lib/scPesquisa';
+import { descricaoGatilho, faseDoGatilho } from '../../lib/scPesquisa';
 import { useEmpreendimentosSc } from './dados';
 import PesquisaEditor from './PesquisaEditor';
 import { SeloAtiva } from './SeloFase';
@@ -38,13 +38,15 @@ export default function PesquisasAba({ podeEditar }: { podeEditar: boolean }) {
       <p className="flex items-start gap-2 text-body text-zinc-400 max-w-[80ch]">
         <Info size={16} className="mt-0.5 shrink-0 text-zinc-500" aria-hidden />
         As pesquisas nascem desativadas. Ative uma para ela entrar na lista de envio; nada sai para clientes enquanto a aba Envios
-        estiver em simulação. Os links e e-mails de teste funcionam sempre e não entram nos indicadores.
+        estiver em simulação. Os links e e-mails de teste funcionam sempre e não entram nos indicadores. Nos empreendimentos
+        com jornada ativa, valem as pesquisas e os prazos da aba Jornada, e não o "Quando" daqui.
       </p>
       <div className={`${CARD} overflow-x-auto`}>
         <table className="w-full text-body">
           <thead>
             <tr className={CAB_TABELA}>
               <th className="px-4 py-2.5 font-medium">Pesquisa</th>
+              <th className="px-4 py-2.5 font-medium">Fase</th>
               <th className="px-4 py-2.5 font-medium">Indicador</th>
               <th className="px-4 py-2.5 font-medium">Quando</th>
               <th className="px-4 py-2.5 font-medium">Empreendimentos</th>
@@ -61,6 +63,7 @@ export default function PesquisasAba({ podeEditar }: { podeEditar: boolean }) {
                     {p.nome}
                   </button>
                 </td>
+                <td className="px-4 py-3 text-zinc-300 whitespace-nowrap">{faseDoGatilho(p.gatilho)}</td>
                 <td className="px-4 py-3 text-zinc-300 whitespace-nowrap">{p.escalas.map(e => e.toUpperCase()).join(' + ')}</td>
                 <td className="px-4 py-3 text-zinc-400">{descricaoGatilho(p.gatilho, p.prazo_dias)}</td>
                 <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{p.gatilho === 'manual' ? '—' : nomeEmps(p.empreendimentos)}</td>

@@ -304,3 +304,9 @@ export const SITUACAO_CANDIDATO: Record<string, string> = {
   bloqueado: 'Contato bloqueado',
   descadastrado: 'Pediu para não receber',
 };
+
+/** Fase da jornada em que a pesquisa sai, pelo gatilho. Manual pode sair em qualquer fase. */
+const FASE_DO_GATILHO: Record<Gatilho, string> = {
+  contrato: 'Compra', obra: 'Obra', vistoria: 'Vistoria', chaves: 'Entregue', pos_entrega: 'Entregue', um_ano: 'Entregue', manual: 'Qualquer fase',
+};
+export const faseDoGatilho = (g: Gatilho) => FASE_DO_GATILHO[g];

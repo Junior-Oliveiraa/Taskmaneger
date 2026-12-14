@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Building2, FileX, Loader2, MailX, PhoneOff, RefreshCw, UserPlus, Users } from 'lucide-react';
-import { Aviso, BOTAO_PRIMARIO, CARD, Carregando, Indicador } from '../gamificacao/ui';
+import { Aviso, BOTAO_PRIMARIO, CARD, Carregando, Indicador } from './kit';
 import { CHAVE_SC, carregarSync, sincronizarAgora } from '../../lib/sucessoClienteApi';
 import { useRecarregarSc } from './dados';
+import SincronizacaoExtras from './SincronizacaoExtras';
 
 // Estado da sincronização com o CV CRM (edge function sc-cvcrm-sync): roda toda
 // segunda às 6h40, até 15 minutos depois de uma venda em qualquer Tabela de
@@ -40,6 +41,16 @@ export default function SincronizacaoAba({ podeEditar }: { podeEditar: boolean }
     <div className="flex flex-col gap-4 max-w-[1100px]">
       <Aviso texto={aviso} onFechar={() => setAviso('')} />
 
+      {s?.desativada && (
+        <div role="note" className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-body text-amber-100">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-300" aria-hidden />
+          <p>
+            Integração com o CV desativada. A sincronização semanal, a disparada por venda e o botão não buscam nada no CV,
+            e a base não muda. Os dados abaixo são da última sincronização feita antes de desativar.
+          </p>
+        </div>
+      )}
+
       <section className={`${CARD} p-4 flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex flex-col gap-1">
           <p className="text-body font-medium text-zinc-200">
@@ -60,7 +71,7 @@ export default function SincronizacaoAba({ podeEditar }: { podeEditar: boolean }
             <p className="mt-1 inline-flex items-start gap-1.5 text-caption text-red-300"><AlertTriangle size={13} className="mt-0.5" aria-hidden /> {s.erro}</p>
           )}
         </div>
-        {podeEditar && (
+        {podeEditar && !s?.desativada && (
           <button type="button" className={BOTAO_PRIMARIO} disabled={emAndamento} onClick={sincronizar}>
             {emAndamento ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <RefreshCw size={14} aria-hidden />} Sincronizar agora
           </button>
@@ -77,6 +88,8 @@ export default function SincronizacaoAba({ podeEditar }: { podeEditar: boolean }
           <Indicador icone={PhoneOff} titulo="Sem celular no CV" valor={est.sem_celular ?? 0} nota="Corrija no perfil do cliente" />
         </div>
       )}
+
+      <SincronizacaoExtras podeEditar={podeEditar} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calcularNps, datasDoPeriodo, descreverFiltros, mesesEntre, metricas, montarPainel, paraCsv, rotuloMes, tabelaComparativo,
+  AVISO_FICTICIOS, nomeArquivoPainel, calcularNps, textoNoPrazo, datasDoPeriodo, descreverFiltros, mesesEntre, metricas, montarPainel, paraCsv, rotuloMes, tabelaComparativo,
   tabelaRespostas, type DadosPainel, type LinhaRespostas,
 } from './scPainel';
 
@@ -85,6 +85,10 @@ test('descreverFiltros', () => {
   assert.deepEqual(descreverFiltros({ de: '2026-01-01', ate: '2026-12-13', empreendimentos: [2], pesquisas: [], fases: ['obra', 'entregue'] }, DADOS.opcoes), [
     'Período: 01/01/2026 a 13/12/2026', 'Empreendimentos: Alto', 'Pesquisas: todas', 'Fases da jornada: Obra, Entregue',
   ]);
+  const comFicticios = descreverFiltros({ de: null, ate: null, empreendimentos: [], pesquisas: [], fases: [], ficticios: true }, DADOS.opcoes);
+  assert.equal(comFicticios.at(-1), AVISO_FICTICIOS);
+  assert.equal(nomeArquivoPainel('sucesso-do-cliente', { ficticios: true }), 'sucesso-do-cliente-com-ficticios');
+  assert.equal(nomeArquivoPainel('sucesso-do-cliente', { ficticios: false }), 'sucesso-do-cliente');
 });
 
 test('tabelas e CSV', () => {
@@ -100,4 +104,10 @@ test('tabelas e CSV', () => {
   }]);
   assert.deepEqual(r.linhas[0].slice(1), ['Ana', 'Alto', '101', 'Obra', 'Compra', 3, null, null, 'Negativa', 'Atraso', null, 'Em andamento']);
   assert.match(String(r.linhas[0][0]), /13\/12\/2026.*12:00/);
+});
+
+test('textoNoPrazo: deixa claro que só conta as resolvidas', () => {
+  assert.equal(textoNoPrazo({ resolvidas: 3, pendentes: 5, noPrazoPct: 100 }), '100% das resolvidas no prazo (3 resolvidas; 5 ainda abertas, fora da conta)');
+  assert.equal(textoNoPrazo({ resolvidas: 1, pendentes: 0, noPrazoPct: 0 }), '0% das resolvidas no prazo (1 resolvida)');
+  assert.equal(textoNoPrazo({ resolvidas: 0, pendentes: 2, noPrazoPct: null }), null);
 });

@@ -17,8 +17,11 @@ export type NavItemId =
   | 'tabelas_vendas'
   | 'gamificacao'
   // Sucesso do Cliente
-  | 'sc_clientes'
   | 'sc_indicadores'
+  | 'sc_clientes'
+  | 'sc_tratativas'
+  | 'sc_jornada'
+  | 'sc_obra'
   // Financeiro
   | 'titulos'
   | 'cartao'

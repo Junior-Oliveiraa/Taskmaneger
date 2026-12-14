@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, LifeBuoy, Link2, Loader2, Mail } from 'lucide-react';
-import { BOTAO, CAIXA, CAMPO, LINK, Lista } from '../gamificacao/ui';
+import { BOTAO, CAIXA, CAMPO, LINK, Lista } from './kit';
 import { nomeUnidade, reservaEncerrada, type ClienteLinha } from '../../lib/sucessoCliente';
 import { STATUS_MENSAGEM, rotuloEvento } from '../../lib/scPesquisa';
 import { CHAVE_PESQUISAS, carregarConvitesPessoa, carregarPesquisas, conviteManual, type ConviteCliente } from '../../lib/scPesquisaApi';
 import { pesquisaUrl } from '../../lib/scPesquisaPublica';
-import { CHAVE_TRATATIVAS, abrirTratativa } from '../../lib/scTratativaApi';
-import { STATUS_TRATATIVA, type StatusTratativa } from '../../lib/scTratativa';
+import { respostasDoConvite } from '../../lib/scTratativa';
 import { useTratativasSc } from './dados';
+import AcaoTratativa from './AcaoTratativa';
 
 // Perfil do cliente — pesquisas (fase 3): convites recebidos, com situação e
 // nota, e o convite manual (ex.: assistência técnica): escolher pesquisa ativa e
@@ -21,7 +21,7 @@ const dataHora = (ts: string) =>
   new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function situacao(c: ConviteCliente): string {
-  const r = c.sc_respostas[0];
+  const r = respostasDoConvite(c.sc_respostas)[0];
   if (r) return `Respondeu em ${dataHora(c.respondido_em!)}: nota ${r.nota} (${r.indicador.toUpperCase()}, leitura ${SENTIMENTO[r.sentimento]})`;
   if (new Date(c.expira_em).getTime() < Date.now()) return 'Expirou sem resposta';
   const msg = [...c.sc_mensagens].sort((a, b) => (a.tipo === 'lembrete' ? 1 : 0) - (b.tipo === 'lembrete' ? 1 : 0)).pop();
@@ -72,10 +72,16 @@ export default function PesquisasCliente({ cliente, podeEditar }: { cliente: Cli
             )}
           </div>
           <span className="text-caption text-zinc-400">{situacao(c)}</span>
-          {c.sc_respostas[0]?.motivo && <span className="text-caption text-zinc-400">“{c.sc_respostas[0].motivo}”</span>}
-          {c.sc_respostas[0] && (
-            <AcaoTratativa respostaId={c.sc_respostas[0].id} status={tratativaPor.get(c.sc_respostas[0].id)?.status ?? null} podeEditar={podeEditar} />
-          )}
+          {(() => {
+            const resp = respostasDoConvite(c.sc_respostas)[0];
+            if (!resp) return null;
+            return (
+              <>
+                {resp.motivo && <span className="text-caption text-zinc-400">“{resp.motivo}”</span>}
+                <AcaoTratativa respostaId={resp.id} status={tratativaPor.get(resp.id)?.status ?? null} podeEditar={podeEditar} />
+              </>
+            );
+          })()}
         </div>
       ))}
       {podeEditar && (
@@ -144,35 +150,5 @@ function ConviteManual({ cliente, pesquisas, onCriado }: {
       </span>
       {msg && <p className={`text-body ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`} role={msg.ok ? 'status' : 'alert'}>{msg.texto}</p>}
     </div>
-  );
-}
-
-function AcaoTratativa({ respostaId, status, podeEditar }: { respostaId: string; status: StatusTratativa | null; podeEditar: boolean }) {
-  const qc = useQueryClient();
-  const [abrindo, setAbrindo] = useState(false);
-  const [erro, setErro] = useState('');
-
-  if (status) return <span className="text-caption text-zinc-400">Tratativa: {STATUS_TRATATIVA[status]} (veja em Tratativas)</span>;
-  if (!podeEditar) return null;
-
-  async function abrir() {
-    setAbrindo(true);
-    setErro('');
-    try {
-      await abrirTratativa(respostaId);
-      await qc.invalidateQueries({ queryKey: CHAVE_TRATATIVAS });
-    } catch (e) {
-      setErro((e as Error).message);
-    }
-    setAbrindo(false);
-  }
-
-  return (
-    <span className="flex flex-wrap items-center gap-3">
-      <button type="button" className={`${LINK} self-start`} disabled={abrindo} onClick={abrir}>
-        {abrindo ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <LifeBuoy size={14} aria-hidden />} Abrir tratativa
-      </button>
-      {erro && <span role="alert" className="text-caption text-red-300">{erro}</span>}
-    </span>
   );
 }

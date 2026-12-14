@@ -41,7 +41,9 @@ import { startVersionWatcher } from './lib/versionCheck';
 import { usePermissoes, Modulo, MODULOS_COMERCIAL } from './lib/permissoes';
 import { solicitarAberturaTitulo } from './lib/siengeHelpers';
 import { EVENTO_ABRIR_RESGATE } from './lib/gamificacao';
-import { EVENTO_ABRIR_SC, solicitarAberturaSc } from './lib/sucessoCliente';
+import { EVENTO_ABRIR_SC, EVENTO_NOVA_TAREFA_SC, solicitarAberturaSc, type NovaTarefaSc } from './lib/sucessoCliente';
+import { vincularTarefaSc } from './lib/sucessoClienteApi';
+import { lerRotaSc, rotuloAbaSc, secaoDaAba, type AbaSc } from './lib/scRota';
 import { telaInicial, useHistoricoInbox } from './lib/historicoInbox';
 
 import Sidebar from './components/Sidebar';
@@ -163,7 +165,7 @@ export default function App() {
   const [activeTaskViewType, setActiveTaskViewType] = useState<'board' | 'list'>('board');
   const [comercialTab, setComercialTab] = useState<ComercialTab>('vendas_dashboard');
   // Item do menu do Sucesso do Cliente em destaque (Clientes ou Indicadores).
-  const [scItem, setScItem] = useState<'sc_clientes' | 'sc_indicadores'>('sc_clientes');
+  const [scAba, setScAba] = useState<AbaSc>('clientes');
   // Menu Marketing: vista das telas de tarefas (Minhas tarefas / projeto aberto)
   // e o projeto aberto dentro de Projetos (null = lista de projetos).
   const [modoTarefas, setModoTarefas] = useState<ModoTarefas>('board');
@@ -1194,6 +1196,14 @@ export default function App() {
     return () => window.removeEventListener(EVENTO_ABRIR_RESGATE, abrirResgate);
   });
 
+  // Endereço do Sucesso do Cliente (?secao=sucesso_cliente&aba=…): abre a seção ao carregar; a tela lê a aba e a ficha da própria URL.
+  const rotaScDoLink = useRef(lerRotaSc(window.location.search));
+  useEffect(() => {
+    if (!rotaScDoLink.current || !authReady) return;
+    rotaScDoLink.current = null;
+    if (podeVerTela('sucesso_cliente')) setActiveView('sucesso_cliente');
+  }, [authReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Notificação do Sucesso do Cliente (pendência ou tratativa): abre a seção; a tela escolhe a aba.
   useEffect(() => {
     const abrirSucessoCliente = () => { if (podeVerTela('sucesso_cliente')) setActiveView('sucesso_cliente'); };
@@ -1488,6 +1498,36 @@ export default function App() {
     setIsTaskSheetOpen(true);
   };
 
+  // Tarefa pedida pelo Sucesso do Cliente: nasce com título e prazo, sem nome de cliente, e o vínculo é gravado depois.
+  const novaTarefaScRef = useRef<(d: NovaTarefaSc) => void>(() => {});
+  novaTarefaScRef.current = (d: NovaTarefaSc) => {
+    if (permissoes.nivel('tarefas') !== 'editar') { showToast('Você não tem permissão para criar tarefas.'); return; }
+    const newTask: any = {
+      id: crypto.randomUUID(),
+      title: d.titulo,
+      description: d.descricao ?? '',
+      status: d.prazo ? 'todo' : 'no_forecast',
+      priority: 'medium',
+      projectId: '',
+      labels: [labels.find(l => l.name === 'Tarefa') || labels[0]].filter(Boolean) as Label[],
+      subtasks: [],
+      createdAt: new Date().toISOString().split('T')[0],
+      assigneeId: currentUser?.id,
+      ...(d.prazo ? { dueDate: d.prazo } : {}),
+      _isLocal: true,
+    };
+    const salvo = handleAddTask(newTask as Task);
+    Promise.resolve(salvo).then(() => vincularTarefaSc(newTask.id, d))
+      .catch(e => showToast(`A tarefa foi criada, mas o vínculo com o Sucesso do Cliente falhou: ${(e as Error).message}`));
+    setSelectedTask(newTask as Task);
+    setIsTaskSheetOpen(true);
+  };
+  useEffect(() => {
+    const ouvir = (e: Event) => novaTarefaScRef.current((e as CustomEvent<NovaTarefaSc>).detail);
+    window.addEventListener(EVENTO_NOVA_TAREFA_SC, ouvir);
+    return () => window.removeEventListener(EVENTO_NOVA_TAREFA_SC, ouvir);
+  }, []);
+
   const handleAddNewTaskPrompt = () => abrirNovaTarefa(activeView === 'my_tasks' ? currentProjectFilter || empreendimentoLista || '' : '');
 
   // "+ Novo" do header: único ponto de criação. Cada opção só aparece para
@@ -1719,8 +1759,11 @@ export default function App() {
       case 'propostas': setComercialTab('propostas'); setActiveView('comercial'); break;
       case 'tabelas_vendas': setComercialTab('vendas'); setActiveView('comercial'); break;
       case 'gamificacao': setActiveView('gamificacao'); break;
-      case 'sc_clientes': setScItem('sc_clientes'); setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'clientes' }); break;
-      case 'sc_indicadores': setScItem('sc_indicadores'); setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'painel' }); break;
+      case 'sc_clientes': setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'clientes' }); break;
+      case 'sc_indicadores': setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'painel' }); break;
+      case 'sc_tratativas': setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'tratativas' }); break;
+      case 'sc_jornada': setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'jornada' }); break;
+      case 'sc_obra': setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'visitas' }); break;
       case 'dashboard_comercial': {
         if (!ABAS_GRUPO_DASHBOARD.includes(comercialTab)) {
           const primeira = ABAS_GRUPO_DASHBOARD.find(a => abasComercial.includes(a));
@@ -1749,7 +1792,7 @@ export default function App() {
       case 'dashboard': return 'analytics';
       case 'crm': return 'leads';
       case 'gamificacao': return 'gamificacao';
-      case 'sucesso_cliente': return permissoes.pode('sucesso_cliente') ? scItem : 'sc_indicadores';
+      case 'sucesso_cliente': return permissoes.pode('sucesso_cliente') ? `sc_${secaoDaAba(scAba).id}` : 'sc_indicadores';
       case 'comercial':
         return comercialTab === 'propostas' ? 'propostas'
           : comercialTab === 'vendas' ? 'tabelas_vendas'
@@ -1824,6 +1867,10 @@ export default function App() {
         return 'Leads';
       case 'settings':
         return 'Ajustes';
+      case 'sucesso_cliente':
+        return `Sucesso do Cliente · ${rotuloAbaSc(scAba)}`;
+      case 'gamificacao':
+        return 'Gamificação';
       case 'comercial':
         return comercialTab === 'propostas' ? 'Propostas' : comercialTab === 'vendas' ? 'Tabelas de Vendas' : 'Dashboard Comercial';
       default:
@@ -2407,7 +2454,7 @@ export default function App() {
 
           {activeView === 'gamificacao' && podeVerTela('gamificacao') && <GamificacaoView />}
 
-          {activeView === 'sucesso_cliente' && podeVerTela('sucesso_cliente') && <SucessoClienteView />}
+          {activeView === 'sucesso_cliente' && podeVerTela('sucesso_cliente') && <SucessoClienteView onAbaChange={setScAba} />}
 
           {activeView === 'dashboard' && (
             <DashboardView
@@ -2462,6 +2509,10 @@ export default function App() {
         onNewTask={handleAddNewTaskPrompt}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+        clientes={{
+          permitido: permissoes.pode('sucesso_cliente'),
+          onAbrir: id => { setActiveView('sucesso_cliente'); solicitarAberturaSc({ aba: 'clientes', cliente: id }); },
+        }}
       />
       {/* Toast de erro */}
       {toast && (

@@ -16,10 +16,104 @@ export const FASES_REGRA: { id: FaseRegra; label: string }[] = [
 
 export const PRAZO_PADRAO_HORAS = 48;
 
+export type Prioridade = 'baixa' | 'normal' | 'alta' | 'urgente';
+export const PRIORIDADES: { id: Prioridade; label: string }[] = [
+  { id: 'baixa', label: 'Baixa' }, { id: 'normal', label: 'Normal' }, { id: 'alta', label: 'Alta' }, { id: 'urgente', label: 'Urgente' },
+];
+
+export type CanalContato = 'telefone' | 'whatsapp' | 'email' | 'presencial' | 'visita' | 'outro';
+export const CANAIS_CONTATO: { id: CanalContato; label: string }[] = [
+  { id: 'telefone', label: 'Telefone' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'E-mail' },
+  { id: 'presencial', label: 'Presencial' }, { id: 'visita', label: 'Visita à obra' }, { id: 'outro', label: 'Outro' },
+];
+
+export interface ContatoTratativa {
+  id: string;
+  tratativa_id: string;
+  canal: CanalContato;
+  em: string;
+  resumo: string;
+  combinado: string | null;
+  combinado_ate: string | null;
+  autor: string | null;
+  criado_em: string;
+}
+
+export interface AnexoTratativa {
+  id: string;
+  tratativa_id: string;
+  nome: string;
+  caminho: string;
+  tamanho: number;
+  tipo: string;
+  autor: string | null;
+  criado_em: string;
+}
+
+export interface ItemCatalogo {
+  id: string;
+  tipo: 'categoria' | 'subcategoria' | 'setor';
+  nome: string;
+  pai_id: string | null;
+  ativa: boolean;
+  ordem: number;
+}
+
+/** Itens do catálogo de um tipo, na ordem de exibição (inativos só se `incluirInativos` ou se forem o atual). */
+export function itensCatalogo(catalogo: ItemCatalogo[], tipo: ItemCatalogo['tipo'], opts: { pai?: string | null; manter?: string | null; incluirInativos?: boolean } = {}): ItemCatalogo[] {
+  return catalogo
+    .filter(i => i.tipo === tipo && (opts.pai === undefined || i.pai_id === opts.pai) && (i.ativa || opts.incluirInativos || i.id === opts.manter))
+    .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/** Pede causa e solução para resolver; devolve o aviso ou null quando está completo. */
+export function faltaParaResolver(d: { causa?: string | null; solucao?: string | null }): string | null {
+  if (!d.causa?.trim()) return 'Informe a causa.';
+  if (!d.solucao?.trim()) return 'Informe a solução.';
+  return null;
+}
+
+export const DIAS_REINCIDENCIA = 90;
+
+/**
+ * Reincidência: já houve, para a MESMA unidade e a MESMA categoria, outra tratativa
+ * aberta nos 90 dias anteriores à abertura desta. Sem categoria ou sem unidade, não se aplica.
+ */
+export function reincidente(
+  t: Pick<TratativaSc, 'id' | 'idreserva_cv' | 'categoria_id' | 'aberta_em'>,
+  todas: Pick<TratativaSc, 'id' | 'idreserva_cv' | 'categoria_id' | 'aberta_em'>[],
+): boolean {
+  if (!t.categoria_id || t.idreserva_cv == null) return false;
+  const fim = new Date(t.aberta_em).getTime();
+  const inicio = fim - DIAS_REINCIDENCIA * 86_400_000;
+  return todas.some(o => {
+    if (o.id === t.id || o.idreserva_cv !== t.idreserva_cv || o.categoria_id !== t.categoria_id) return false;
+    const aberta = new Date(o.aberta_em).getTime();
+    return aberta < fim && aberta >= inicio;
+  });
+}
+
+/** Duração em linguagem de gente: "25 min", "3 h", "2 dias e 4 h". */
+export function duracaoHumana(ms: number): string {
+  const min = Math.max(0, Math.round(ms / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} h`;
+  const dias = Math.floor(h / 24);
+  const resto = h % 24;
+  return resto ? `${dias} dias e ${resto} h` : `${dias} dias`;
+}
+
+/** Tempo entre a abertura e o primeiro contato com o cliente; null se ainda não houve. */
+export function tempoAtePrimeiroRetorno(t: Pick<TratativaSc, 'aberta_em' | 'primeiro_contato_em'>): number | null {
+  if (!t.primeiro_contato_em) return null;
+  return Math.max(0, new Date(t.primeiro_contato_em).getTime() - new Date(t.aberta_em).getTime());
+}
+
 export interface NotaTratativa {
   id: string;
   tratativa_id: string;
-  tipo: 'abertura' | 'nota' | 'status' | 'responsavel' | 'prazo';
+  tipo: 'abertura' | 'nota' | 'status' | 'responsavel' | 'prazo' | 'reabertura' | 'classificacao';
   texto: string;
   autor: string | null;
   criada_em: string;
@@ -47,6 +141,18 @@ export interface TratativaSc {
   resolvida_em: string | null;
   resolvida_por: string | null;
   sc_tratativa_notas: NotaTratativa[];
+  // Ciclo da tratativa (migração 20261213200000). Opcionais: linhas antigas não têm.
+  categoria_id?: string | null;
+  subcategoria_id?: string | null;
+  setor_id?: string | null;
+  prioridade?: Prioridade;
+  causa?: string | null;
+  solucao?: string | null;
+  reaberturas?: number;
+  reaberta_em?: string | null;
+  primeiro_contato_em?: string | null;
+  /** Comentário do cliente na resposta que originou a tratativa (sc_respostas.motivo). */
+  comentario?: string | null;
 }
 
 export interface RegraTratativa {
@@ -100,7 +206,7 @@ export function prazoRelativo(t: Pick<TratativaSc, 'status' | 'prazo'>, agora: n
   return diff >= 0 ? `vence em ${texto}` : `venceu há ${texto}`;
 }
 
-export type FiltroTratativa = 'pendentes' | 'atrasadas' | 'minhas' | 'resolvidas' | 'todas';
+export type FiltroTratativa = 'pendentes' | 'atrasadas' | 'minhas' | 'sem_responsavel' | 'resolvidas' | 'todas';
 
 export function filtrarTratativas<T extends Pick<TratativaSc, 'status' | 'prazo' | 'responsavel' | 'idempreendimento_cv'>>(
   lista: T[], filtro: FiltroTratativa, usuario: string | null, agora: number, empreendimento?: number | null,
@@ -110,6 +216,7 @@ export function filtrarTratativas<T extends Pick<TratativaSc, 'status' | 'prazo'
     if (filtro === 'pendentes') return t.status !== 'resolvida';
     if (filtro === 'atrasadas') return atrasada(t, agora);
     if (filtro === 'minhas') return t.status !== 'resolvida' && !!usuario && t.responsavel === usuario;
+    if (filtro === 'sem_responsavel') return t.status !== 'resolvida' && !t.responsavel;
     if (filtro === 'resolvidas') return t.status === 'resolvida';
     return true;
   });
@@ -120,6 +227,7 @@ export function contarTratativas(lista: Pick<TratativaSc, 'status' | 'prazo' | '
     pendentes: lista.filter(t => t.status !== 'resolvida').length,
     atrasadas: lista.filter(t => atrasada(t, agora)).length,
     minhas: lista.filter(t => t.status !== 'resolvida' && !!usuario && t.responsavel === usuario).length,
+    sem_responsavel: lista.filter(t => t.status !== 'resolvida' && !t.responsavel).length,
     resolvidas: lista.filter(t => t.status === 'resolvida').length,
     todas: lista.length,
   };
@@ -138,6 +246,9 @@ export function ordenarTratativas<T extends Pick<TratativaSc, 'status' | 'prazo'
 // ── Resumo por cliente (lista de clientes) ───────────────────────────────────
 
 export interface RespostaResumo {
+  /** Só vem na consulta da fila de prioridades. */
+  id?: string;
+  idreserva_cv?: number | null;
   idpessoa_cv: number | null;
   indicador: Escala;
   nota: number;
@@ -176,9 +287,21 @@ export function resumirPorCliente(
 
 // ── Indicadores do cliente (perfil) ──────────────────────────────────────────
 
+/**
+ * sc_respostas.convite_id é único: o PostgREST devolve a resposta do convite como
+ * OBJETO (ou null quando não respondeu), não como lista. Aceitamos os dois
+ * formatos para não depender de como a relação é descrita.
+ */
+export type RelacaoResposta<T> = T | T[] | null | undefined;
+
+export function respostasDoConvite<T>(r: RelacaoResposta<T>): T[] {
+  if (r == null) return [];
+  return Array.isArray(r) ? r : [r];
+}
+
 export interface ConviteParaIndicador {
   respondido_em: string | null;
-  sc_respostas: { indicador: Escala; nota: number; sentimento: Sentimento; respondido_em: string }[];
+  sc_respostas: RelacaoResposta<{ indicador: Escala; nota: number; sentimento: Sentimento; respondido_em: string }>;
 }
 
 export interface IndicadorCliente {
@@ -191,7 +314,7 @@ export interface IndicadorCliente {
 
 /** Convites recebidos, respondidos e, por escala, a última nota e a média (escalas nunca se misturam). */
 export function indicadoresCliente(convites: ConviteParaIndicador[]) {
-  const respostas = convites.flatMap(c => c.sc_respostas);
+  const respostas = convites.flatMap(c => respostasDoConvite(c.sc_respostas));
   const porIndicador: IndicadorCliente[] = [];
   for (const ind of ['nps', 'csat', 'ces'] as Escala[]) {
     const lista = respostas.filter(r => r.indicador === ind).sort((a, b) => b.respondido_em.localeCompare(a.respondido_em));
@@ -227,8 +350,14 @@ export interface EventoLinha {
   titulo: string;
   detalhe?: string;
   sentimento?: Sentimento;
+  /** Id da resposta (só no evento de resposta): permite abrir uma tratativa a partir dele. */
+  respostaId?: string;
   /** Respostas completas (só no evento de resposta). */
   respostas?: { titulo: string; valor: string }[];
+  /** Quem fez (só na alteração de cadastro). */
+  autor?: string;
+  /** Campo alterado, antes e depois (só na alteração de cadastro, quando conhecidos). */
+  mudanca?: { campo: string; antes: string; depois: string };
 }
 
 export interface ConviteHistorico {
@@ -247,7 +376,7 @@ export interface ConviteHistorico {
     clicada_em?: string | null;
     falha_em?: string | null;
   }[];
-  sc_respostas: {
+  sc_respostas: RelacaoResposta<{
     id?: string;
     indicador: Escala;
     nota: number;
@@ -257,13 +386,13 @@ export interface ConviteHistorico {
     respostas?: { id: string; tipo: string; titulo: string; valor: unknown }[];
     sc_indicacoes?: { nome: string; criado_em: string }[];
     sc_depoimentos?: { texto: string; autoriza_publicar: boolean; criado_em: string }[];
-  }[];
+  }>;
 }
 
 export interface HistoricoCliente {
   convites: ConviteHistorico[];
   tratativas: Pick<TratativaSc, 'id' | 'pesquisa_id' | 'sc_tratativa_notas'>[];
-  alteracoes: { id: string; em: string; texto: string; usuario: string | null }[];
+  alteracoes: { id: string; em: string; texto: string; usuario: string | null; campo?: string; antes?: string; depois?: string }[];
   visitas: { id: string; data: string; empreendimento: string }[];
   descadastrado_em: string | null;
 }
@@ -288,28 +417,29 @@ export function valorResposta(tipo: string, v: unknown): string {
 const TITULO_NOTA: Record<NotaTratativa['tipo'], string> = {
   abertura: 'Tratativa aberta', nota: 'Anotação na tratativa', status: 'Tratativa atualizada',
   responsavel: 'Tratativa atualizada', prazo: 'Tratativa atualizada',
+  reabertura: 'Tratativa reaberta', classificacao: 'Tratativa classificada',
 };
 
 /** Tudo o que aconteceu com o cliente, do mais recente para o mais antigo. */
 export function montarLinhaDoTempo(h: HistoricoCliente, nomes: NomesLinha): EventoLinha[] {
   const ev: EventoLinha[] = [];
-  for (const c of h.convites) {
+  for (const c of h.convites ?? []) {
     const pesquisa = nomes.pesquisa(c.pesquisa_id);
     const onde = [nomes.evento(c.evento), nomes.unidade(c.idreserva_cv)].filter(Boolean).join(' · ');
     ev.push({
       id: `c-${c.id}`, em: c.criado_em, tipo: 'convite', titulo: `Convite: ${pesquisa}`,
       detalhe: [onde, c.origem === 'manual' ? 'manual' : 'automático'].filter(Boolean).join(' · '),
     });
-    c.sc_mensagens.forEach((m, i) => {
+    (c.sc_mensagens ?? []).forEach((m, i) => {
       const qual = m.tipo === 'lembrete' ? 'Lembrete' : 'E-mail do convite';
       if (m.enviada_em) ev.push({ id: `m-${c.id}-${i}-e`, em: m.enviada_em, tipo: 'email', titulo: `${qual} enviado: ${pesquisa}`, detalhe: m.destino });
       if (m.aberta_em) ev.push({ id: `m-${c.id}-${i}-a`, em: m.aberta_em, tipo: 'abriu', titulo: `Abriu o e-mail: ${pesquisa}` });
       if (m.clicada_em) ev.push({ id: `m-${c.id}-${i}-c`, em: m.clicada_em, tipo: 'clicou', titulo: `Clicou no link do e-mail: ${pesquisa}` });
       if (m.falha_em) ev.push({ id: `m-${c.id}-${i}-f`, em: m.falha_em, tipo: 'falha', titulo: `Falha no e-mail: ${pesquisa}`, detalhe: m.erro ?? undefined });
     });
-    for (const r of c.sc_respostas) {
+    for (const r of respostasDoConvite(c.sc_respostas)) {
       ev.push({
-        id: `r-${c.id}`, em: r.respondido_em, tipo: 'resposta', sentimento: r.sentimento,
+        id: `r-${c.id}`, em: r.respondido_em, tipo: 'resposta', sentimento: r.sentimento, respostaId: r.id,
         titulo: `Respondeu ${pesquisa}: nota ${r.nota} (${ROTULO_ESCALA[r.indicador]})`,
         detalhe: r.motivo ? `“${r.motivo}”` : undefined,
         respostas: (r.respostas ?? []).filter(q => q.id !== 'motivo' && !['nps', 'csat', 'ces'].includes(q.tipo))
@@ -331,8 +461,8 @@ export function montarLinhaDoTempo(h: HistoricoCliente, nomes: NomesLinha): Even
       }
     }
   }
-  for (const t of h.tratativas) {
-    for (const n of t.sc_tratativa_notas) {
+  for (const t of h.tratativas ?? []) {
+    for (const n of t.sc_tratativa_notas ?? []) {
       ev.push({
         id: `n-${n.id}`, em: n.criada_em, tipo: 'tratativa',
         titulo: `${TITULO_NOTA[n.tipo]}: ${nomes.pesquisa(t.pesquisa_id)}`,
@@ -340,10 +470,14 @@ export function montarLinhaDoTempo(h: HistoricoCliente, nomes: NomesLinha): Even
       });
     }
   }
-  for (const a of h.alteracoes) {
-    ev.push({ id: `a-${a.id}`, em: a.em, tipo: 'alteracao', titulo: 'Cadastro alterado no Orbit', detalhe: `${a.texto} · ${a.usuario ?? 'sistema'}` });
+  for (const a of h.alteracoes ?? []) {
+    ev.push({
+      id: `a-${a.id}`, em: a.em, tipo: 'alteracao', titulo: 'Cadastro alterado no Orbit', detalhe: `${a.texto} · ${a.usuario ?? 'sistema'}`,
+      autor: a.usuario ?? 'sistema',
+      ...(a.campo != null ? { mudanca: { campo: a.campo, antes: a.antes ?? 'vazio', depois: a.depois ?? 'vazio' } } : {}),
+    });
   }
-  for (const v of h.visitas) {
+  for (const v of h.visitas ?? []) {
     // Data sem hora: meio-dia de Brasília, para não cair no dia anterior.
     ev.push({ id: `v-${v.id}`, em: `${v.data}T12:00:00-03:00`, tipo: 'visita', titulo: 'Visitou a obra', detalhe: v.empreendimento });
   }

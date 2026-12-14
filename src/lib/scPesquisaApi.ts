@@ -3,6 +3,8 @@
 // sc-enviar (e-mail de teste e envio manual).
 import { supabase } from './supabase';
 import { CHAVE_SC } from './sucessoClienteApi';
+import type { RelacaoResposta } from './scTratativa';
+import type { FotoVisita, Presenca, StatusVisita } from './scVisita';
 import type { AcaoPromotor, Canal, ConteudoPesquisa, Escala, Gatilho, MensagensEmail, Pergunta, Sentimento, VisualPesquisa } from './scPesquisa';
 
 export const CHAVE_PESQUISAS = [...CHAVE_SC, 'pesquisas'] as const;
@@ -169,18 +171,21 @@ export interface ConfigEnvio {
   envio_inicio: number;
   envio_fim: number;
   limite_diario: number;
+  /** Mínimo de dias entre convites do mesmo cliente; null = sem limite. */
+  limite_cliente_dias: number | null;
   modo_alterado_em: string | null;
 }
 
 export async function carregarConfigEnvio(): Promise<ConfigEnvio> {
   const { data, error } = await supabase.from('sc_config')
-    .select('modo, remetente_email, remetente_nome, responder_para, site_url, envio_inicio, envio_fim, limite_diario, modo_alterado_em')
+    .select('modo, remetente_email, remetente_nome, responder_para, site_url, envio_inicio, envio_fim, limite_diario, limite_cliente_dias, modo_alterado_em')
     .eq('id', 'default').single();
   if (error) throw new Error(error.message);
   return data as ConfigEnvio;
 }
 
-export async function salvarConfigEnvio(c: Omit<ConfigEnvio, 'modo_alterado_em'>): Promise<void> {
+/** `confirmacao: 'ENVIAR'` é exigida pelo banco para ligar o envio real. */
+export async function salvarConfigEnvio(c: Omit<ConfigEnvio, 'modo_alterado_em'> & { confirmacao?: string }): Promise<void> {
   const { error } = await supabase.rpc('sc_salvar_envio', { p: c });
   if (error) throw new Error(error.message);
 }
@@ -209,8 +214,8 @@ export interface Candidato {
 }
 
 /** O que sairia hoje pelas pesquisas ativas (vale em simulação e em envio real). */
-export async function carregarSimulacao(): Promise<Candidato[]> {
-  const { data, error } = await supabase.rpc('sc_simulacao');
+export async function carregarSimulacao(ficticios = false): Promise<Candidato[]> {
+  const { data, error } = await supabase.rpc('sc_simulacao', { p_ficticios: ficticios });
   if (error) throw new Error(error.message);
   return (data ?? []) as Candidato[];
 }
@@ -264,12 +269,13 @@ export interface ConviteCliente {
     tipo: string; status: StatusMensagem; destino: string; erro: string | null;
     enviada_em: string | null; aberta_em: string | null; clicada_em: string | null; falha_em: string | null;
   }[];
-  sc_respostas: {
+  /** Objeto ou null (a resposta do convite é 1:1). Leia com respostasDoConvite(). */
+  sc_respostas: RelacaoResposta<{
     id: string; nota: number; indicador: Escala; sentimento: Sentimento; motivo: string | null; respondido_em: string;
     respostas: { id: string; tipo: string; titulo: string; valor: unknown }[];
     sc_indicacoes: { nome: string; criado_em: string }[];
     sc_depoimentos: { texto: string; autoriza_publicar: boolean; criado_em: string }[];
-  }[];
+  }>;
 }
 
 /** Convites do cliente com mensagens, respostas completas, indicações e depoimentos (perfil e linha do tempo). */
@@ -289,26 +295,77 @@ export interface VisitaSc {
   id: string;
   idempreendimento_cv: number;
   data: string;
+  horario: string | null;
+  status: StatusVisita;
+  responsavel: string | null;
   observacao: string | null;
   criado_em: string;
-  sc_visita_pessoas: { idreserva_cv: number; idpessoa_cv: number }[];
+  sc_visita_pessoas: { idreserva_cv: number; idpessoa_cv: number; presenca: Presenca }[];
 }
 
 export async function carregarVisitas(): Promise<VisitaSc[]> {
   const { data, error } = await supabase.from('sc_visitas_obra')
-    .select('id, idempreendimento_cv, data, observacao, criado_em, sc_visita_pessoas(idreserva_cv, idpessoa_cv)')
+    .select('id, idempreendimento_cv, data, horario, status, responsavel, observacao, criado_em, sc_visita_pessoas(idreserva_cv, idpessoa_cv, presenca)')
     .order('data', { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as VisitaSc[];
 }
 
-export async function salvarVisita(id: string | null, idempreendimento: number, data: string, observacao: string,
-  pessoas: { idreserva_cv: number; idpessoa_cv: number }[]): Promise<string> {
+export interface DadosVisita {
+  data: string; horario: string | null; status: StatusVisita; responsavel: string | null; observacao: string;
+  pessoas: { idreserva_cv: number; idpessoa_cv: number; presenca: Presenca }[];
+}
+
+export async function salvarVisita(id: string | null, idempreendimento: number, d: DadosVisita): Promise<string> {
   const { data: r, error } = await supabase.rpc('sc_salvar_visita', {
-    p_id: id, p_idempreendimento: idempreendimento, p_data: data, p_observacao: observacao || null, p_pessoas: pessoas,
+    p_id: id, p_idempreendimento: idempreendimento, p_data: d.data, p_observacao: d.observacao || null, p_pessoas: d.pessoas,
+    p_horario: d.horario || null, p_responsavel: d.responsavel || null, p_status: d.status,
   });
   if (error) throw new Error(error.message);
   return String(r);
+}
+
+export async function carregarFotosVisita(visitaId: string): Promise<FotoVisita[]> {
+  const { data, error } = await supabase.from('sc_visita_fotos').select('*').eq('visita_id', visitaId).order('criado_em');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as FotoVisita[];
+}
+
+const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** Envia a foto ao bucket privado sc-visitas e registra. Se o registro falhar, o arquivo é apagado. */
+export async function enviarFotoVisita(visitaId: string, arquivo: File): Promise<void> {
+  if (!TIPOS_FOTO.includes(arquivo.type)) throw new Error('Só JPG, PNG ou WebP.');
+  if (arquivo.size > 10 * 1024 * 1024) throw new Error('A foto passa de 10 MB.');
+  const limpo = arquivo.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80);
+  const caminho = `${visitaId}/${crypto.randomUUID()}-${limpo}`;
+  const up = await supabase.storage.from('sc-visitas').upload(caminho, arquivo, { contentType: arquivo.type, upsert: false });
+  if (up.error) throw new Error(up.error.message);
+  const { error } = await supabase.rpc('sc_registrar_foto_visita', { p_visita: visitaId, p_nome: arquivo.name, p_caminho: caminho, p_tamanho: arquivo.size, p_tipo: arquivo.type });
+  if (error) { await supabase.storage.from('sc-visitas').remove([caminho]); throw new Error(error.message); }
+}
+
+export async function linkDaFotoVisita(caminho: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('sc-visitas').createSignedUrl(caminho, 300);
+  if (error || !data) throw new Error(error?.message ?? 'Não foi possível abrir a foto.');
+  return data.signedUrl;
+}
+
+export async function excluirFotoVisita(id: string): Promise<void> {
+  const { data, error } = await supabase.rpc('sc_excluir_foto_visita', { p_id: id });
+  if (error) throw new Error(error.message);
+  await supabase.storage.from('sc-visitas').remove([String(data)]);
+}
+
+export async function carregarLembreteVisitas(): Promise<boolean> {
+  const { data, error } = await supabase.from('sc_config').select('lembrete_visitas').eq('id', 'default').maybeSingle();
+  if (error) throw new Error(error.message);
+  return !!data?.lembrete_visitas;
+}
+
+export async function salvarLembreteVisitas(ligado: boolean): Promise<void> {
+  const { error } = await supabase.rpc('sc_salvar_lembrete_visitas', { p_ligado: ligado });
+  if (error) throw new Error(error.message);
 }
 
 export async function excluirVisita(id: string): Promise<void> {

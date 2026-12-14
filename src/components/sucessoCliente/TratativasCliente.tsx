@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
-import { CAIXA, LINK } from '../gamificacao/ui';
+import { CAIXA, LINK } from './kit';
 import { nomeUnidade, solicitarAberturaTratativaSc, type ClienteLinha } from '../../lib/sucessoCliente';
 import { CHAVE_PESQUISAS, carregarPesquisas } from '../../lib/scPesquisaApi';
 import { atrasada, ordenarTratativas, prazoRelativo } from '../../lib/scTratativa';
 import { useResponsaveisSc, useTratativasSc } from './dados';
+import RespostasSemTratativa from './RespostasSemTratativa';
 import { SeloNota, SeloStatusTratativa } from './SeloFase';
 
 // Perfil do cliente — tratativas dele (fase 4). O trabalho em si (status,
@@ -14,7 +15,7 @@ import { SeloNota, SeloStatusTratativa } from './SeloFase';
 const dataHora = (ts: string) =>
   new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export default function TratativasCliente({ cliente, onFechar }: { cliente: ClienteLinha; onFechar: () => void }) {
+export default function TratativasCliente({ cliente, podeEditar = false, onFechar }: { cliente: ClienteLinha; podeEditar?: boolean; onFechar: () => void }) {
   const id = cliente.pessoa.idpessoa_cv;
   const tratativas = useTratativasSc();
   const usuarios = useResponsaveisSc();
@@ -34,7 +35,7 @@ export default function TratativasCliente({ cliente, onFechar }: { cliente: Clie
       {tratativas.isLoading && <p className="text-caption text-zinc-500">Carregando…</p>}
       {!tratativas.isLoading && lista.length === 0 && (
         <p className="text-caption text-zinc-500">
-          Nenhuma tratativa. Para abrir uma à mão, vá em Pesquisas e use “Abrir tratativa” numa resposta.
+          Este cliente ainda não tem tratativa.
         </p>
       )}
       {lista.map(t => {
@@ -54,13 +55,22 @@ export default function TratativasCliente({ cliente, onFechar }: { cliente: Clie
                 .filter(Boolean).join(' · ')}
             </span>
             {t.status !== 'resolvida' && (
-              <span className={`text-caption ${atrasada(t, agora) ? 'text-amber-300' : 'text-zinc-400'}`}>Prazo {dataHora(t.prazo)} · {prazoRelativo(t, agora)}</span>
+              <span className={`text-caption ${atrasada(t, agora) ? 'text-orange-300' : 'text-zinc-400'}`}>Prazo {dataHora(t.prazo)} · {prazoRelativo(t, agora)}</span>
             )}
             {t.status === 'resolvida' && t.desfecho && <span className="text-caption text-zinc-400">Desfecho: {t.desfecho}</span>}
             {t.status !== 'resolvida' && ultima && <span className="text-caption text-zinc-400">Última anotação: {ultima.texto}</span>}
           </div>
         );
       })}
+
+      {podeEditar && (
+        <div className="flex flex-col gap-2 pt-2">
+          <h4 className="text-body font-medium text-zinc-300">Abrir uma tratativa</h4>
+          <p className="text-caption text-zinc-500">Escolha a resposta que motivou o caso. Vale mesmo com a abertura automática desligada.</p>
+          <RespostasSemTratativa idpessoa={id} podeEditar={podeEditar}
+            unidade={r => (r != null ? unidade.get(r) ?? '' : '')} onAberta={abrir} />
+        </div>
+      )}
     </section>
   );
 }

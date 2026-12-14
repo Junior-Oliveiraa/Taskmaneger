@@ -1,37 +1,57 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, Mail, Phone, Search, Users } from 'lucide-react';
+import { Plus, Search, UserRound, Users } from 'lucide-react';
+import Copiavel from './Copiavel';
 import ControleSegmentado from '../ControleSegmentado';
-import { CAB_TABELA, CARD, CAMPO, Carregando, FOCO, LINHA, Lista, Vazio } from '../gamificacao/ui';
+import { BOTAO, CAB_TABELA, CARD, CAMPO, Carregando, FOCO, LINHA, Lista, Vazio } from './kit';
 import {
-  FASES, filtrarClientes, formatarCelular, hojeBrasilia, montarClientes, nomeCliente, nomeEmpreendimento, ordenarClientes,
+  FASES, associadosPorTitular, confirmacaoJornada, filtrarClientes, formatarCelular, hojeBrasilia, montarClientes, nomeCliente, nomeEmpreendimento, ordenarClientes, rotuloFase,
   type ClienteLinha, type Fase, type FiltroSituacao, type Ordem,
 } from '../../lib/sucessoCliente';
 import { useQuery } from '@tanstack/react-query';
-import { CHAVE_SC, definirRecebe } from '../../lib/sucessoClienteApi';
+import { CHAVE_PLANOS, CHAVE_SC, carregarContatos, carregarPlanos, definirRecebe } from '../../lib/sucessoClienteApi';
 import { carregarResumoRespostas } from '../../lib/scTratativaApi';
+import {
+  FAIXAS_SAUDE, diasDesde, pedePlano, rotuloFaixa, semPlano, ultimoContatoPorPessoa, type FaixaSaude, type SaudeCliente,
+} from '../../lib/scSaude';
+import { useSaudeClientes } from './saude';
+import { COR_FAIXA } from './cores';
 import { resumirPorCliente, type ResumoCliente } from '../../lib/scTratativa';
 import { useBaseSc, useEmpreendimentosSc, useRecarregarSc, useTratativasSc } from './dados';
 import ClientePainel from './ClientePainel';
-import { SeloFase, SeloNota } from './SeloFase';
+import ResumoSaude from './ResumoSaude';
+import { Filtro, LimparFiltros } from './Filtros';
+import { SeloNota } from './SeloFase';
 
 // Lista de clientes do pós-venda (um por pessoa; cada um pode ter várias
 // unidades; a coluna Empreendimento usa o nome do Orbit, salvo em terceiros). Fase 4: a última nota de cada cliente na coluna Pesquisas e os
 // filtros "Última nota negativa" e "Com tratativa". Os indicadores agregados
 // (NPS, CSAT, CES, taxa de resposta) ficam no painel da fase 5.
+// 2026-12-13: a Saúde da carteira e a lista viraram um cartão só, no desenho da
+// saúde (bolinha da faixa no nome, linhas baixas, ação à direita). A antiga fila
+// "Em risco ou Crítico sem plano de ação" é a situação "Em risco sem plano",
+// ordenada por mais tempo sem contato registrado nas tratativas.
+//  - "Sem contato" vem dos contatos registrados nas tratativas (é o único registro
+//    de contato do Orbit).
+//  - "Criar plano" abre a ficha do cliente, onde o plano (ação, responsável e
+//    prazo) é preenchido: nada é criado sem esses dados.
 
 const POR_PAGINA = 100;
+/** A partir daqui o tempo sem contato aparece destacado. */
+const DIAS_ALERTA = 21;
 
-/** Situações da lista: as do cadastro (filtrarClientes) + as das pesquisas. */
-type Situacao = FiltroSituacao | 'nota_negativa' | 'tratativa';
+/** Situações da lista: as do cadastro (filtrarClientes) + as das pesquisas + sem plano de ação. */
+type Situacao = FiltroSituacao | 'nota_negativa' | 'tratativa' | 'sem_plano';
+type OrdemLista = Ordem | 'contato';
 
-const ORDENS: { value: Ordem; label: string }[] = [
+const ORDENS: { value: OrdemLista; label: string }[] = [
   { value: 'nome', label: 'Ordenar por nome' },
+  { value: 'contato', label: 'Mais tempo sem contato' },
   { value: 'compra', label: 'Compra mais recente' },
   { value: 'fase', label: 'Fase mais adiantada' },
   { value: 'unidades', label: 'Mais unidades' },
 ];
 
-export default function ClientesAba({ podeEditar }: { podeEditar: boolean }) {
+export default function ClientesAba({ podeEditar, aberto, onAbrir }: { podeEditar: boolean; aberto: number | null; onAbrir: (id: number | null) => void }) {
   const base = useBaseSc();
   const emps = useEmpreendimentosSc();
 
@@ -42,16 +62,24 @@ export default function ClientesAba({ podeEditar }: { podeEditar: boolean }) {
   const respostas = useQuery({ queryKey: [...CHAVE_SC, 'resumo-respostas'], queryFn: carregarResumoRespostas, staleTime: 60_000 });
   const tratativas = useTratativasSc();
   const resumo = useMemo(() => resumirPorCliente(respostas.data ?? [], tratativas.data ?? []), [respostas.data, tratativas.data]);
+  const saude = useSaudeClientes();
+  const planos = useQuery({ queryKey: CHAVE_PLANOS, queryFn: carregarPlanos, staleTime: 60_000 });
+  const contatos = useQuery({ queryKey: [...CHAVE_SC, 'contatos'], queryFn: carregarContatos, staleTime: 60_000 });
+  const ultimo = useMemo(() => ultimoContatoPorPessoa(contatos.data ?? [], tratativas.data ?? []), [contatos.data, tratativas.data]);
+  /** Em risco ou Críticos sem plano de ação aberto. */
+  const semPlanoIds = useMemo(() => new Set(saude ? semPlano(saude, planos.data ?? []) : []), [saude, planos.data]);
+  const [faixa, setFaixa] = useState<FaixaSaude | ''>('');
   const passaResumo = (c: ClienteLinha) => {
+    if (faixa && (saude?.get(c.pessoa.idpessoa_cv)?.faixa ?? 'sem_dados') !== faixa) return false;
     const r = resumo.get(c.pessoa.idpessoa_cv);
     if (situacao === 'nota_negativa') return r?.ultima?.sentimento === 'negativo';
     if (situacao === 'tratativa') return !!r?.tratativasPendentes;
+    if (situacao === 'sem_plano') return semPlanoIds.has(c.pessoa.idpessoa_cv);
     return true;
   };
   const [soTitulares, setSoTitulares] = useState(true);
-  const [ordem, setOrdem] = useState<Ordem>('nome');
+  const [ordem, setOrdem] = useState<OrdemLista>('nome');
   const [limite, setLimite] = useState(POR_PAGINA);
-  const [aberto, setAberto] = useState<number | null>(null);
 
   // Nome de cada empreendimento como no Orbit (o da Tabela de Vendas); terceiros mantém o do CV.
   const nomesEmp = useMemo(() => new Map((emps.data ?? []).map(e => [e.idempreendimento_cv, nomeEmpreendimento(e, e.nome)])), [emps.data]);
@@ -62,10 +90,27 @@ export default function ClientesAba({ podeEditar }: { podeEditar: boolean }) {
     () => (base.data ? montarClientes(base.data.pessoas, base.data.reservas, base.data.vinculos, hoje) : []),
     [base.data, hoje],
   );
-  const filtrados = useMemo(() => ordenarClientes(filtrarClientes(clientes, {
-    busca, empreendimento: empreendimento ? Number(empreendimento) : null, fase: fase || null,
-    situacao: situacao === 'nota_negativa' || situacao === 'tratativa' ? 'todos' : situacao, soTitulares,
-  }).filter(passaResumo), ordem), [clientes, busca, empreendimento, fase, situacao, soTitulares, ordem, resumo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Com "Só titulares", os associados ficam na ficha do titular (Cadastro › Compradores
+  // desta unidade); a busca pelo nome ou contato de um associado acha o titular.
+  const associados = useMemo(() => associadosPorTitular(clientes), [clientes]);
+  const achadosNaBusca = useMemo(
+    () => new Set(busca.trim() ? filtrarClientes(clientes, { busca }).map(c => c.pessoa.idpessoa_cv) : []),
+    [clientes, busca],
+  );
+  const associadoAchado = (c: ClienteLinha) => !!associados.get(c.pessoa.idpessoa_cv)?.some(a => achadosNaBusca.has(a.pessoa.idpessoa_cv));
+  const filtrados = useMemo(() => {
+    const lista = ordenarClientes(filtrarClientes(clientes, {
+      empreendimento: empreendimento ? Number(empreendimento) : null, fase: fase || null,
+      situacao: situacao === 'nota_negativa' || situacao === 'tratativa' || situacao === 'sem_plano' ? 'todos' : situacao, soTitulares,
+    }).filter(passaResumo)
+      // A busca também acha o titular pelo nome ou contato de um associado.
+      .filter(c => !busca.trim() || achadosNaBusca.has(c.pessoa.idpessoa_cv) || (soTitulares && associadoAchado(c))),
+    ordem === 'contato' ? 'nome' : ordem);
+    if (ordem !== 'contato') return lista;
+    // Quem nunca teve contato registrado primeiro; depois o contato mais antigo (empate: nome).
+    const t = (c: ClienteLinha) => { const u = ultimo.get(c.pessoa.idpessoa_cv); return u ? Date.parse(u) : -Infinity; };
+    return [...lista].sort((a, b) => { const d = t(a) - t(b); return Number.isNaN(d) ? 0 : d; });
+  }, [clientes, busca, empreendimento, fase, situacao, soTitulares, ordem, resumo, faixa, saude, semPlanoIds, ultimo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contagem = useMemo(() => {
     const lista = soTitulares ? clientes.filter(c => c.titular) : clientes;
@@ -75,8 +120,9 @@ export default function ClientesAba({ podeEditar }: { podeEditar: boolean }) {
       encerrados: lista.filter(c => c.fase === 'encerrada').length,
       nota_negativa: lista.filter(c => resumo.get(c.pessoa.idpessoa_cv)?.ultima?.sentimento === 'negativo').length,
       tratativa: lista.filter(c => !!resumo.get(c.pessoa.idpessoa_cv)?.tratativasPendentes).length,
+      sem_plano: lista.filter(c => semPlanoIds.has(c.pessoa.idpessoa_cv)).length,
     };
-  }, [clientes, soTitulares, resumo]);
+  }, [clientes, soTitulares, resumo, semPlanoIds]);
 
   if (base.isLoading) return <Carregando texto="Carregando clientes…" />;
   if (base.error) return <p className="text-body text-red-300">Não foi possível carregar os clientes: {(base.error as Error).message}</p>;
@@ -91,94 +137,160 @@ export default function ClientesAba({ podeEditar }: { podeEditar: boolean }) {
 
   const selecionado = aberto != null ? clientes.find(c => c.pessoa.idpessoa_cv === aberto) ?? null : null;
   const mudarFiltro = <T,>(set: (v: T) => void) => (v: T) => { set(v); setLimite(POR_PAGINA); };
+  // "Em risco sem plano" é a antiga fila da saúde: entra ordenada por mais tempo sem contato.
+  const mudarSituacao = (v: Situacao) => { mudarFiltro(setSituacao)(v); if (v === 'sem_plano') setOrdem('contato'); };
+  const filtrosAtivos = !!busca || !!empreendimento || !!fase || !!faixa || situacao !== 'todos' || !soTitulares;
+  const agora = Date.now();
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="relative flex-1 min-w-[220px] max-w-[360px]">
-          <span className="sr-only">Buscar cliente</span>
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden />
-          <input className={`${CAMPO} w-full pl-8`} placeholder="Nome, e-mail, celular, unidade…" value={busca}
-            onChange={e => mudarFiltro(setBusca)(e.target.value)} />
-        </label>
-        <Lista<string> ariaLabel="Empreendimento" valor={empreendimento} onChange={mudarFiltro(setEmpreendimento)} className="min-w-[200px]"
-          placeholder="Empreendimento"
-          opcoes={[{ value: '', label: 'Todos os empreendimentos' },
-            ...(emps.data ?? []).map(e => ({ value: String(e.idempreendimento_cv), label: nomeEmp(e.idempreendimento_cv, e.nome) }))
-              .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))]} />
-        <Lista<Fase | ''> ariaLabel="Fase da jornada" valor={fase} onChange={mudarFiltro(setFase)} className="min-w-[160px]" placeholder="Fase"
-          opcoes={[{ value: '', label: 'Todas as fases' }, ...FASES.map(f => ({ value: f.id, label: f.label }))]} />
-        <Lista<Ordem> ariaLabel="Ordenar" valor={ordem} onChange={setOrdem} className="min-w-[190px]" opcoes={ORDENS} />
-        <label className="inline-flex items-center gap-2 text-body text-zinc-300 cursor-pointer select-none">
-          <input type="checkbox" className="accent-blue-500" checked={soTitulares} onChange={e => mudarFiltro(setSoTitulares)(e.target.checked)} />
-          Só titulares
-        </label>
-      </div>
+      <section aria-labelledby="saude-carteira" className={`${CARD} p-5 flex flex-col gap-5`}>
+        <ResumoSaude clientes={clientes} saude={saude} faixa={faixa} onFaixa={mudarFiltro(setFaixa)} />
 
-      <ControleSegmentado<Situacao>
-        ariaLabel="Situação do cliente"
-        valor={situacao}
-        onChange={mudarFiltro(setSituacao)}
-        opcoes={[
-          { id: 'todos', label: 'Todos', contagem: contagem.todos },
-          { id: 'bloqueados', label: 'Bloqueados', contagem: contagem.bloqueados },
-          { id: 'encerrados', label: 'Distrato', contagem: contagem.encerrados },
-          { id: 'nota_negativa', label: 'Última nota negativa', contagem: contagem.nota_negativa },
-          { id: 'tratativa', label: 'Com tratativa', contagem: contagem.tratativa, alerta: contagem.tratativa },
-        ]}
-      />
+        <div className="flex flex-col gap-4 border-t border-zinc-900 pt-5">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 flex-1 min-w-[220px] max-w-[360px]">
+              <span className="text-caption text-zinc-400">Buscar cliente</span>
+              <span className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden />
+                <input className={`${CAMPO} w-full pl-8`} placeholder="Nome, e-mail, celular, unidade…" value={busca}
+                  onChange={e => mudarFiltro(setBusca)(e.target.value)} />
+              </span>
+            </label>
+            <Filtro rotulo="Empreendimento">
+              <Lista<string> ariaLabel="Empreendimento" valor={empreendimento} onChange={mudarFiltro(setEmpreendimento)} className="min-w-[200px]"
+                placeholder="Todos os empreendimentos"
+                opcoes={[{ value: '', label: 'Todos os empreendimentos' },
+                  ...(emps.data ?? []).map(e => ({ value: String(e.idempreendimento_cv), label: nomeEmp(e.idempreendimento_cv, e.nome) }))
+                    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))]} />
+            </Filtro>
+            <Filtro rotulo="Fase da jornada">
+              <Lista<Fase | ''> ariaLabel="Fase da jornada" valor={fase} onChange={mudarFiltro(setFase)} className="min-w-[160px]" placeholder="Todas as fases"
+                opcoes={[{ value: '', label: 'Todas as fases' }, ...FASES.map(f => ({ value: f.id, label: f.label }))]} />
+            </Filtro>
+            <Filtro rotulo="Saúde">
+              <Lista<FaixaSaude | ''> ariaLabel="Saúde do cliente" valor={faixa} onChange={mudarFiltro(setFaixa)} className="min-w-[170px]" placeholder="Qualquer saúde"
+                opcoes={[{ value: '', label: 'Qualquer saúde' }, ...FAIXAS_SAUDE.map(f => ({ value: f.id, label: f.label })), { value: 'sem_dados', label: 'Sem dados' }]} />
+            </Filtro>
+            <Filtro rotulo="Ordenar por">
+              <Lista<OrdemLista> ariaLabel="Ordenar" valor={ordem} onChange={setOrdem} className="min-w-[190px]" opcoes={ORDENS} />
+            </Filtro>
+            <label className="inline-flex items-center gap-2 text-body text-zinc-300 cursor-pointer select-none h-9">
+              <input type="checkbox" className="accent-blue-500" checked={soTitulares} onChange={e => mudarFiltro(setSoTitulares)(e.target.checked)} />
+              Só titulares
+            </label>
+            <LimparFiltros ativo={filtrosAtivos}
+              onLimpar={() => { setBusca(''); setEmpreendimento(''); setFase(''); setFaixa(''); setSituacao('todos'); setSoTitulares(true); setOrdem('nome'); setLimite(POR_PAGINA); }} />
+          </div>
 
-      <div className={`${CARD} overflow-x-auto`}>
-        <table className="w-full min-w-[1080px] table-fixed text-body">
-          <colgroup>
-            <col className="w-[19%]" /><col className="w-[17%]" /><col className="w-[9%]" />
-            <col className="w-[22%]" /><col className="w-[14%]" /><col className="w-[19%]" />
-          </colgroup>
-          <thead>
-            <tr className={CAB_TABELA}>
-              <th className="px-5 py-3 font-medium">Cliente</th>
-              <th className="px-5 py-3 font-medium">Empreendimento</th>
-              <th className="px-5 py-3 font-medium">Fase</th>
-              <th className="px-5 py-3 font-medium">E-mail</th>
-              <th className="px-5 py-3 font-medium">Celular</th>
-              <th className="px-5 py-3 font-medium">Jornada</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtrados.slice(0, limite).map(c => (
-              <tr key={c.pessoa.idpessoa_cv} className={`${LINHA} cursor-pointer`} onClick={() => setAberto(c.pessoa.idpessoa_cv)}>
-                <td className="px-5 py-3 align-middle">
-                  <button type="button" className="text-left text-zinc-100 hover:underline focus-visible:outline-none focus-visible:underline"
-                    onClick={e => { e.stopPropagation(); setAberto(c.pessoa.idpessoa_cv); }}>
-                    {nomeCliente(c.pessoa.nome)}
-                  </button>
-                  {!c.titular && <div className="text-caption text-zinc-500">Comprador associado</div>}
-                </td>
-                <td className="px-5 py-3 align-middle text-zinc-300">
-                  {empreendimentosDe(c, nomeEmp).map(e => (
-                    <div key={e.id} className={e.encerrado ? 'text-zinc-500 line-through decoration-zinc-600' : ''}>{e.nome}</div>
-                  ))}
-                </td>
-                <td className="px-5 py-3 align-middle"><SeloFase fase={c.fase} /></td>
-                <td className="px-5 py-3 align-middle text-zinc-300"><ContatoEmail c={c} /></td>
-                <td className="px-5 py-3 align-middle text-zinc-300"><ContatoCelular c={c} /></td>
-                <td className="px-5 py-3 align-middle text-zinc-300"><StatusJornada c={c} resumo={resumo.get(c.pessoa.idpessoa_cv)} podeEditar={podeEditar} /></td>
+          <ControleSegmentado<Situacao>
+            ariaLabel="Situação do cliente"
+            valor={situacao}
+            onChange={mudarSituacao}
+            opcoes={[
+              { id: 'todos', label: 'Todos', contagem: contagem.todos },
+              { id: 'sem_plano', label: 'Em risco sem plano', contagem: contagem.sem_plano, alerta: contagem.sem_plano },
+              { id: 'tratativa', label: 'Com tratativa', contagem: contagem.tratativa, alerta: contagem.tratativa },
+              { id: 'nota_negativa', label: 'Última nota negativa', contagem: contagem.nota_negativa },
+              { id: 'bloqueados', label: 'Bloqueados', contagem: contagem.bloqueados },
+              { id: 'encerrados', label: 'Distrato', contagem: contagem.encerrados },
+            ]}
+          />
+          {planos.error && <p role="alert" className="text-caption text-red-300">Não foi possível ler os planos de ação: {(planos.error as Error).message}</p>}
+        </div>
+
+        <div className="-mx-5 -mt-1 overflow-x-auto">
+          <table className="w-full min-w-[1360px] table-fixed text-body">
+            <colgroup>
+              <col className="w-[17%]" /><col className="w-[13%]" /><col className="w-[7%]" /><col className="w-[15%]" />
+              <col className="w-[10%]" /><col className="w-[13%]" /><col className="w-[8%]" /><col className="w-[7%]" /><col className="w-[10%]" />
+            </colgroup>
+            <thead>
+              <tr className={CAB_TABELA}>
+                <th scope="col" className="px-5 py-2 font-medium">Cliente</th>
+                <th scope="col" className="px-3 py-2 font-medium">Empreendimento</th>
+                <th scope="col" className="px-3 py-2 font-medium">Fase</th>
+                <th scope="col" className="px-3 py-2 font-medium">E-mail</th>
+                <th scope="col" className="px-3 py-2 font-medium">Celular</th>
+                <th scope="col" className="px-3 py-2 font-medium">Jornada</th>
+                <th scope="col" className="px-3 py-2 font-medium">Saúde</th>
+                <th scope="col" className="px-3 py-2 font-medium">Sem contato</th>
+                <th scope="col" className="px-5 py-2"><span className="sr-only">Ação</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtrados.length === 0 && <Vazio icone={Search} titulo="Nenhum cliente com esses filtros" />}
-      </div>
+            </thead>
+            <tbody>
+              {filtrados.slice(0, limite).map(p => {
+                  const pid = p.pessoa.idpessoa_cv;
+                  const s: Pick<SaudeCliente, 'faixa' | 'nota'> | null = saude ? saude.get(pid) ?? { faixa: 'sem_dados', nota: null } : null;
+                  const nome = nomeCliente(p.pessoa.nome) || 'Cliente';
+                  const u = ultimo.get(pid);
+                  const dias = u ? diasDesde(u, agora) : null;
+                  const precisaPlano = semPlanoIds.has(pid);
+                  const comPlano = !!s && pedePlano(s.faixa) && !precisaPlano;
+                  const semNota = !s || s.faixa === 'sem_dados';
+                  return (
+                    <tr key={pid} className={`${LINHA} cursor-pointer`} onClick={() => onAbrir(pid)}>
+                      <td className="px-5 py-2.5 h-[52px] align-middle">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span role="img" aria-label={!s ? 'Calculando a saúde' : semNota ? 'Sem dados de saúde' : rotuloFaixa(s.faixa)}
+                            className={`size-2 shrink-0 rounded-full ${semNota ? 'border border-zinc-600' : ''}`}
+                            style={!semNota ? { background: COR_FAIXA[s!.faixa] } : undefined} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <button type="button" title={nome} onClick={e => { e.stopPropagation(); onAbrir(pid); }}
+                                className={`truncate rounded text-left text-zinc-100 hover:underline underline-offset-4 decoration-zinc-600 ${FOCO}`}>
+                                {nome}
+                              </button>
+                            </div>
+                            {!p.titular && <div className="text-caption text-zinc-500">Comprador associado</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-zinc-400">
+                        {empreendimentosDe(p, nomeEmp).map(e => (
+                          <div key={e.id} title={e.nome} className={`truncate ${e.encerrado ? 'text-zinc-500 line-through decoration-zinc-600' : ''}`}>{e.nome}</div>
+                        ))}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle truncate text-zinc-400">{rotuloFase(p.fase)}</td>
+                      <td className="px-3 py-2.5 align-middle text-zinc-400"><ContatoEmail c={p} /></td>
+                      <td className="px-3 py-2.5 align-middle text-zinc-400"><ContatoCelular c={p} /></td>
+                      <td className="px-3 py-2.5 align-middle text-zinc-300"><StatusJornada c={p} resumo={resumo.get(pid)} podeEditar={podeEditar} /></td>
+                      <td className="px-3 py-2.5 align-middle whitespace-nowrap">
+                        {!s ? <span className="text-zinc-600">…</span>
+                          : semNota ? <span className="text-zinc-500">Sem dados</span>
+                          : <span className="text-zinc-300">{rotuloFaixa(s.faixa)}{s.nota != null && <span className="ml-1.5 tabular-nums text-zinc-500">{s.nota}</span>}</span>}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle tabular-nums whitespace-nowrap">
+                        {dias != null ? <span className={dias >= DIAS_ALERTA ? 'text-orange-300' : 'text-zinc-200'}>{dias} {dias === 1 ? 'dia' : 'dias'}</span>
+                          : precisaPlano ? <span className="text-zinc-400">Sem registro</span>
+                          : <span className="text-zinc-600">—</span>}
+                      </td>
+                      <td className="px-5 py-2.5 align-middle text-right">
+                        {precisaPlano ? (
+                          <button type="button" className={BOTAO} onClick={e => { e.stopPropagation(); onAbrir(pid); }}
+                            aria-label={podeEditar ? `Criar plano de ação para ${nome}` : `Abrir a ficha de ${nome}`}>
+                            {podeEditar ? <><Plus size={14} aria-hidden /> Criar plano</> : <><UserRound size={14} aria-hidden /> Abrir ficha</>}
+                          </button>
+                        ) : comPlano ? <span className="text-caption text-zinc-500">Plano aberto</span> : null}
+                      </td>
+                    </tr>
+                  );
+              })}
+            </tbody>
+          </table>
+          {filtrados.length === 0 && <Vazio icone={Search} titulo="Nenhum cliente com esses filtros" />}
+        </div>
 
-      <div className="flex items-center justify-between text-caption text-zinc-500">
-        <span>{Math.min(limite, filtrados.length)} de {filtrados.length} clientes</span>
-        {filtrados.length > limite && (
-          <button type="button" className="text-zinc-300 hover:text-zinc-100" onClick={() => setLimite(l => l + POR_PAGINA)}>Mostrar mais</button>
-        )}
-      </div>
+        <div className="flex items-center justify-between gap-3 border-t border-zinc-900 pt-4 -mt-1 text-caption text-zinc-500">
+          <span className="tabular-nums">Mostrando {Math.min(limite, filtrados.length)} de {filtrados.length} clientes</span>
+          {filtrados.length > limite && (
+            <button type="button" className={BOTAO} onClick={() => setLimite(l => l + POR_PAGINA)}>Mostrar mais</button>
+          )}
+        </div>
+      </section>
 
       {selecionado && (
-        <ClientePainel cliente={selecionado} base={base.data!} podeEditar={podeEditar} onFechar={() => setAberto(null)} />
+        <ClientePainel cliente={selecionado} base={base.data!} podeEditar={podeEditar} onFechar={() => onAbrir(null)} />
       )}
     </div>
   );
@@ -196,41 +308,16 @@ function empreendimentosDe(c: ClienteLinha, nomeEmp: (id: number, nomeCv: string
   return [...por.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
-/** Copia o texto no clique (sem abrir o perfil do cliente) e mostra a confirmação por 1,5 s. */
-function Copiavel({ texto, rotulo, children }: { texto: string; rotulo: string; children: React.ReactNode }) {
-  const [copiado, setCopiado] = useState(false);
-  async function copiar(e: React.MouseEvent) {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(true);
-      window.setTimeout(() => setCopiado(false), 1500);
-    } catch {
-      // Sem permissão da área de transferência: nada a fazer além de não marcar como copiado.
-    }
-  }
-  return (
-    <button type="button" onClick={copiar} title={copiado ? 'Copiado!' : `Copiar ${rotulo}`} aria-label={`Copiar ${rotulo}`}
-      className="group inline-flex items-center gap-1.5 min-w-0 max-w-full whitespace-nowrap text-left rounded hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
-      {children}
-      {copiado
-        ? <Check size={13} className="text-emerald-400 shrink-0" aria-hidden />
-        : <Copy size={13} className="text-zinc-600 group-hover:text-zinc-300 shrink-0" aria-hidden />}
-      <span className="sr-only" aria-live="polite">{copiado ? 'Copiado' : ''}</span>
-    </button>
-  );
-}
-
 const SEM_DADO = <span className="text-zinc-600">—</span>;
 
 function ContatoEmail({ c }: { c: ClienteLinha }) {
   if (c.semContato) {
-    return <span className="inline-flex items-center gap-1.5 text-amber-300"><AlertTriangle size={14} aria-hidden /> Sem contato</span>;
+    return <span className="text-orange-300">Sem contato</span>;
   }
   if (!c.contato.email) return SEM_DADO;
   return (
     <Copiavel texto={c.contato.email} rotulo="e-mail">
-      <Mail size={13} className="text-zinc-500 shrink-0" aria-hidden /><span className="truncate">{c.contato.email}</span>
+      <span className="truncate">{c.contato.email}</span>
     </Copiavel>
   );
 }
@@ -239,7 +326,7 @@ function ContatoCelular({ c }: { c: ClienteLinha }) {
   if (!c.contato.celular) return SEM_DADO;
   return (
     <Copiavel texto={formatarCelular(c.contato.celular)} rotulo="celular">
-      <Phone size={13} className="text-zinc-500 shrink-0" aria-hidden />{formatarCelular(c.contato.celular)}
+      {formatarCelular(c.contato.celular)}
     </Copiavel>
   );
 }
@@ -254,7 +341,7 @@ function StatusJornada({ c, resumo, podeEditar }: { c: ClienteLinha; resumo?: Re
         </span>
       )}
       {!!resumo?.tratativasPendentes && (
-        <span className="text-caption text-amber-300">
+        <span className="text-caption text-orange-300">
           {resumo.tratativasPendentes === 1 ? '1 tratativa pendente' : `${resumo.tratativasPendentes} tratativas pendentes`}
         </span>
       )}
@@ -280,11 +367,13 @@ function ChaveJornada({ c, podeEditar }: { c: ClienteLinha; podeEditar: boolean 
 
   async function alternar(e: React.MouseEvent) {
     e.stopPropagation();
+    const alvo = !ligado;
+    const afetadas = c.unidades.filter(u => u.fase !== 'encerrada');
+    if (!window.confirm(confirmacaoJornada(c.pessoa.nome, alvo, afetadas.length))) return;
     setSalvando(true);
     setErro(null);
     try {
-      const alvo = !ligado;
-      await Promise.all(c.unidades.filter(u => u.fase !== 'encerrada')
+      await Promise.all(afetadas
         .map(u => definirRecebe(u.reserva.idreserva_cv, c.pessoa.idpessoa_cv, alvo)));
       await recarregar();
     } catch (err) {

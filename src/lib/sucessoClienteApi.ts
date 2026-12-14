@@ -88,11 +88,13 @@ export interface SyncSc {
   origem: 'manual' | 'agendada' | 'venda' | null;
   pendente_desde: string | null;
   estatisticas: Record<string, number> | null;
+  /** Integração com o CV desativada (migração 20261213300000): nada é buscado no CV. */
+  desativada?: boolean;
 }
 
 export async function carregarSync(): Promise<SyncSc | null> {
   const { data, error } = await supabase
-    .from('sc_sync').select('iniciado_em, concluido_em, status, erro, origem, estatisticas, pendente_desde').eq('id', 'default').maybeSingle();
+    .from('sc_sync').select('iniciado_em, concluido_em, status, erro, origem, estatisticas, pendente_desde, desativada').eq('id', 'default').maybeSingle();
   if (error) throw new Error(error.message);
   return data as SyncSc | null;
 }
@@ -154,6 +156,28 @@ export const salvarContato = (idpessoa: number, c: {
   p_idpessoa: idpessoa, p_email: c.email, p_celular: c.celular, p_canal: c.canal, p_bloqueado: c.bloqueado, p_motivo: c.motivo,
 });
 
+/** Perfil do cliente na ficha (preenchido no Orbit; a sincronização com o CV não toca). */
+export interface PerfilCliente {
+  como_chamar: string | null;
+  profissao: string | null;
+  data_nascimento: string | null;
+  interesses: string | null;
+  observacoes: string | null;
+}
+
+export async function carregarPerfil(idpessoa: number): Promise<PerfilCliente> {
+  const { data, error } = await supabase.from('sc_pessoas')
+    .select('como_chamar, profissao, data_nascimento, interesses, observacoes')
+    .eq('idpessoa_cv', idpessoa).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as PerfilCliente | null) ?? { como_chamar: null, profissao: null, data_nascimento: null, interesses: null, observacoes: null };
+}
+
+export const salvarPerfil = (idpessoa: number, p: PerfilCliente) => rpc('sc_salvar_perfil', {
+  p_idpessoa: idpessoa, p_como_chamar: p.como_chamar, p_profissao: p.profissao, p_data_nascimento: p.data_nascimento || null,
+  p_interesses: p.interesses, p_observacoes: p.observacoes,
+});
+
 export const definirRecebe = (idreserva: number, idpessoa: number, recebe: boolean) =>
   rpc('sc_definir_recebe', { p_idreserva: idreserva, p_idpessoa: idpessoa, p_recebe: recebe });
 
@@ -180,4 +204,101 @@ export async function sincronizarAgora(): Promise<{ aviso: string }> {
   if (body?.ignorado) return { aviso: body.motivo };
   if (!res.ok || body?.ok === false) throw new Error(body?.erro || `A sincronização falhou (erro ${res.status}).`);
   return { aviso: 'Sincronização concluída.' };
+}
+
+export async function vincularTarefaSc(taskId: string, v: { idpessoa?: number | null; idreserva?: number | null; tratativa?: string | null; inspecao?: string | null }): Promise<void> {
+  const { error } = await supabase.rpc('sc_vincular_tarefa', {
+    p_task: taskId, p_idpessoa: v.idpessoa ?? null, p_idreserva: v.idreserva ?? null, p_tratativa: v.tratativa ?? null, p_inspecao: v.inspecao ?? null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+// ── Sincronização: histórico, duplicados e reprocessamento (fase 4) ──────────
+
+export async function carregarHistoricoSync(): Promise<import('./scSync').ExecucaoSync[]> {
+  const { data, error } = await supabase.from('sc_sync_execucoes')
+    .select('id, iniciado_em, concluido_em, status, erro, origem, estatisticas').order('iniciado_em', { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as import('./scSync').ExecucaoSync[];
+}
+
+export async function carregarDuplicados(ficticios: boolean): Promise<import('./scSync').GrupoDuplicado[]> {
+  const { data, error } = await supabase.rpc('sc_duplicados', { p_fic: ficticios });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { motivo: string; idpessoas: number[] }[]).map(d => ({ motivo: d.motivo, idpessoas: d.idpessoas.map(Number) }));
+}
+
+export async function reprocessarSync(): Promise<void> {
+  const { error } = await supabase.rpc('sc_reprocessar');
+  if (error) throw new Error(error.message);
+}
+
+// ── Vistoria e entrega (fase 4) ──────────────────────────────────────────────
+
+export const CHAVE_INSPECOES = [...CHAVE_SC, 'inspecoes'] as const;
+
+export async function carregarInspecoes(): Promise<import('./scInspecao').InspecaoSc[]> {
+  const { data, error } = await supabase.from('sc_inspecoes')
+    .select('id, idreserva_cv, tipo, status, data, horario, responsavel, observacao, sc_inspecao_itens(id, ordem, descricao, situacao, observacao, prazo_correcao, corrigido_em)')
+    .order('data', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as import('./scInspecao').InspecaoSc[]).map(i => ({
+    ...i, sc_inspecao_itens: [...i.sc_inspecao_itens].sort((a, b) => a.ordem - b.ordem),
+  }));
+}
+
+export async function salvarInspecao(
+  id: string | null,
+  d: {
+    idreserva: number; tipo: import('./scInspecao').TipoInspecao; data: string; horario: string | null; responsavel: string | null;
+    status: import('./scInspecao').StatusInspecao; observacao: string; itens: import('./scInspecao').ItemInspecao[];
+  },
+): Promise<string> {
+  const { data, error } = await supabase.rpc('sc_salvar_inspecao', {
+    p_id: id, p_idreserva: d.idreserva, p_tipo: d.tipo, p_data: d.data, p_horario: d.horario || null, p_responsavel: d.responsavel || null,
+    p_status: d.status, p_observacao: d.observacao || null,
+    p_itens: d.itens.map(i => ({ descricao: i.descricao, situacao: i.situacao, observacao: i.observacao, prazo_correcao: i.prazo_correcao, corrigido_em: i.corrigido_em })),
+  });
+  if (error) throw new Error(error.message);
+  return String(data);
+}
+
+export async function excluirInspecao(id: string): Promise<void> {
+  const { error } = await supabase.rpc('sc_excluir_inspecao', { p_id: id });
+  if (error) throw new Error(error.message);
+}
+
+// ── Saúde do cliente (fase 5) ────────────────────────────────────────────────
+
+/** Combinados com data registrados nos contatos das tratativas. */
+export async function carregarCombinados(): Promise<{ tratativa_id: string; combinado_ate: string }[]> {
+  const { data, error } = await supabase.from('sc_tratativa_contatos')
+    .select('tratativa_id, combinado_ate').not('combinado_ate', 'is', null);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as { tratativa_id: string; combinado_ate: string }[];
+}
+
+/** Data de cada contato registrado nas tratativas (para "último contato" na fila da saúde). */
+export async function carregarContatos(): Promise<{ tratativa_id: string; em: string }[]> {
+  const { data, error } = await supabase.from('sc_tratativa_contatos').select('tratativa_id, em');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as { tratativa_id: string; em: string }[];
+}
+
+// ── Planos de ação (fase 5) ──────────────────────────────────────────────────
+
+export const CHAVE_PLANOS = [...CHAVE_SC, 'planos-acao'] as const;
+
+export async function carregarPlanos(): Promise<import('./scSaude').PlanoAcao[]> {
+  const { data, error } = await supabase.from('sc_planos_acao')
+    .select('id, idpessoa_cv, acao, responsavel, prazo, status, concluida_em').order('prazo');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as import('./scSaude').PlanoAcao[];
+}
+
+export async function salvarPlano(id: string | null, p: Omit<import('./scSaude').PlanoAcao, 'id' | 'concluida_em'>): Promise<void> {
+  const { error } = await supabase.rpc('sc_salvar_plano', {
+    p_id: id, p_idpessoa: p.idpessoa_cv, p_acao: p.acao, p_responsavel: p.responsavel, p_prazo: p.prazo, p_status: p.status,
+  });
+  if (error) throw new Error(error.message);
 }

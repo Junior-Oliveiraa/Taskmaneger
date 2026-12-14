@@ -74,6 +74,26 @@ export function hojeBrasilia(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
+/** Dia (yyyy-mm-dd) de um instante, no fuso de Brasília. A data UTC de um timestamp pode ser a de amanhã depois das 21h. */
+export function dataBrasilia(ts: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(ts));
+}
+
+/** Dias desde que o instante `desde` ocorreu, contando dias de Brasília; nunca negativo. */
+export function diasDesde(desde: string, hoje: string): number {
+  return Math.max(0, diasEntre(dataBrasilia(desde), hoje));
+}
+
+/** "3 unidades · 5 datas faltando" (unidades distintas e datas pendentes). */
+export function resumoPendencias(itens: { idreserva_cv: number }[]): { unidades: number; datas: number; texto: string } {
+  const unidades = new Set(itens.map(i => i.idreserva_cv)).size;
+  const datas = itens.length;
+  return {
+    unidades, datas,
+    texto: `${unidades} ${unidades === 1 ? 'unidade' : 'unidades'} · ${datas} ${datas === 1 ? 'data faltando' : 'datas faltando'}`,
+  };
+}
+
 /** Diferença em dias entre duas datas yyyy-mm-dd (ate − de). */
 export function diasEntre(de: string, ate: string): number {
   return Math.round((Date.parse(`${ate.slice(0, 10)}T12:00:00Z`) - Date.parse(`${de.slice(0, 10)}T12:00:00Z`)) / 86_400_000);
@@ -208,6 +228,33 @@ export type Ordem = 'nome' | 'unidades' | 'fase' | 'compra';
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+/**
+ * Compradores associados de cada titular: quem está como associado numa unidade
+ * em que a outra pessoa é titular. Sem repetir, mesmo com várias unidades em comum.
+ */
+export function associadosPorTitular(lista: ClienteLinha[]): Map<number, ClienteLinha[]> {
+  const porReserva = new Map<number, ClienteLinha[]>();
+  for (const c of lista) {
+    for (const u of c.unidades) {
+      if (u.vinculo.papel !== 'associado') continue;
+      const id = u.reserva.idreserva_cv;
+      porReserva.set(id, [...(porReserva.get(id) ?? []), c]);
+    }
+  }
+  const saida = new Map<number, ClienteLinha[]>();
+  for (const c of lista) {
+    const juntos = new Map<number, ClienteLinha>();
+    for (const u of c.unidades) {
+      if (u.vinculo.papel !== 'titular') continue;
+      for (const a of porReserva.get(u.reserva.idreserva_cv) ?? []) {
+        if (a.pessoa.idpessoa_cv !== c.pessoa.idpessoa_cv) juntos.set(a.pessoa.idpessoa_cv, a);
+      }
+    }
+    if (juntos.size) saida.set(c.pessoa.idpessoa_cv, [...juntos.values()]);
+  }
+  return saida;
+}
+
 export function filtrarClientes(lista: ClienteLinha[], f: {
   busca?: string;
   empreendimento?: number | null;
@@ -248,10 +295,11 @@ export function ordenarClientes(lista: ClienteLinha[], ordem: Ordem): ClienteLin
   });
 }
 
+import type { AbaSc } from './scRota';
 // Notificação do Sucesso do Cliente (sino ou Caixa de entrada): o App abre a
 // seção e a tela consome o pedido e vai para a aba certa (mesmo esquema do
 // resgate). Pendência → aba Pendências; tratativa → aba Tratativas, já aberta.
-export type AberturaSc = { aba: 'pendencias' | 'painel' | 'clientes' } | { aba: 'tratativas'; tratativa: string | null };
+export interface AberturaSc { aba: AbaSc; tratativa?: string | null; cliente?: number | null }
 let aberturaPendente: AberturaSc | null = null;
 export const EVENTO_ABRIR_SC = 'orbit:abrir-sucesso-cliente';
 export function solicitarAberturaSc(a: AberturaSc) {
@@ -263,6 +311,23 @@ export function consumirAberturaSc(): AberturaSc | null {
   aberturaPendente = null;
   return v;
 }
+// Tarefa do Orbit criada a partir do módulo (pendência, tratativa, vistoria). O título e a
+// descrição NÃO levam o nome do cliente; o vínculo (cliente, unidade, tratativa) fica em
+// sc_tarefa_vinculos. Quem cria a tarefa é o App (ele guarda a lista de tarefas).
+export interface NovaTarefaSc {
+  titulo: string;
+  descricao?: string;
+  /** yyyy-mm-dd */
+  prazo?: string | null;
+  idpessoa?: number | null;
+  idreserva?: number | null;
+  tratativa?: string | null;
+  inspecao?: string | null;
+}
+export const EVENTO_NOVA_TAREFA_SC = 'orbit:nova-tarefa-sucesso-cliente';
+export const solicitarNovaTarefaSc = (d: NovaTarefaSc) =>
+  window.dispatchEvent(new CustomEvent<NovaTarefaSc>(EVENTO_NOVA_TAREFA_SC, { detail: d }));
+
 export const solicitarAberturaPendenciasSc = () => solicitarAberturaSc({ aba: 'pendencias' });
 export const solicitarAberturaTratativaSc = (id: string | null) => solicitarAberturaSc({ aba: 'tratativas', tratativa: id });
 
@@ -292,13 +357,31 @@ export function nomeCliente(nome: string | null | undefined, maximo = 3): string
 }
 
 /**
+ * Nome curto de empreendimentos sem projeto no Orbit (o nome do CV é longo e a
+ * sincronização regrava sc_empreendimentos.nome toda semana, então o apelido fica aqui).
+ */
+const NOME_CURTO: Record<string, string> = {
+  'BOTANIC VIEW CLUB RESIDENCE - ASSOCIAÇÃO': 'Botanic',
+  'Edifício Martin Sehner': 'Martin Sehner',
+};
+
+/**
  * Nome do empreendimento na lista de clientes: o do Orbit (o mesmo que gera a
  * Tabela de Vendas). Exceção: empreendimento de terceiros mantém o nome do CV.
+ * Sem projeto no Orbit, usa o nome curto de NOME_CURTO quando houver.
  */
 export function nomeEmpreendimento(
   e: { nome: string; projeto?: string | null; terceiros?: boolean } | null | undefined,
   nomeCv: string,
 ): string {
-  if (!e) return nomeCv;
-  return e.projeto && !e.terceiros ? e.projeto : (e.nome || nomeCv);
+  const nome = !e ? nomeCv : e.projeto && !e.terceiros ? e.projeto : (e.nome || nomeCv);
+  return NOME_CURTO[nome.trim()] ?? nome;
+}
+
+/** Pergunta de confirmação ao ligar/desligar a Jornada (pesquisas) de um cliente. */
+export function confirmacaoJornada(nome: string, ligar: boolean, unidades: number): string {
+  const un = `${unidades} ${unidades === 1 ? 'unidade' : 'unidades'}`;
+  return ligar
+    ? `Ativar a Jornada de ${nome}?\n\nEle(a) passa a poder receber as pesquisas de satisfação (${un}), conforme as pesquisas ativas e a aba Envios.`
+    : `Desativar a Jornada de ${nome}?\n\nEle(a) deixa de receber as pesquisas de satisfação (${un}). Convites já enviados não são desfeitos.`;
 }

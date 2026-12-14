@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  contatoEfetivo, faseDaReserva, filtrarClientes, formatarCelular, inicioPendencias, montarClientes, nomeCliente, nomeEmpreendimento, ordenarClientes,
+  associadosPorTitular, contatoEfetivo, dataBrasilia, diasDesde, resumoPendencias, faseDaReserva, filtrarClientes, formatarCelular, inicioPendencias, montarClientes, nomeCliente, nomeEmpreendimento, ordenarClientes,
   recebePesquisa, reservaEncerrada, type PessoaSc, type ReservaSc, type VinculoSc,
 } from './sucessoCliente';
 
@@ -131,4 +131,35 @@ test('nomeEmpreendimento: nome do Orbit, menos em terceiros', () => {
   assert.equal(nomeEmpreendimento({ nome: 'RES. SOL CV', projeto: 'Mirante do Sol', terceiros: true }, 'X'), 'RES. SOL CV');
   assert.equal(nomeEmpreendimento({ nome: 'CV', projeto: null }, 'X'), 'CV');
   assert.equal(nomeEmpreendimento(undefined, 'Nome do CV'), 'Nome do CV');
+});
+
+test('diasDesde: conta o dia de Brasília, nunca negativo (22h em Brasília já é amanhã em UTC)', () => {
+  // 12/12 22:30 em Brasília = 13/12 01:30 UTC. Com a data UTC, "hoje" (12/12) daria −1.
+  assert.equal(dataBrasilia('2026-12-13T01:30:00Z'), '2026-12-12');
+  assert.equal(diasDesde('2026-12-13T01:30:00Z', '2026-12-12'), 0);
+  assert.equal(diasDesde('2026-12-10T15:00:00Z', '2026-12-12'), 2);
+  assert.equal(diasDesde('2026-12-20T15:00:00Z', '2026-12-12'), 0);
+});
+
+test('resumoPendencias: unidades distintas e datas faltando', () => {
+  const r = resumoPendencias([{ idreserva_cv: 1 }, { idreserva_cv: 1 }, { idreserva_cv: 2 }]);
+  assert.deepEqual([r.unidades, r.datas], [2, 3]);
+  assert.equal(r.texto, '2 unidades · 3 datas faltando');
+  assert.equal(resumoPendencias([{ idreserva_cv: 9 }]).texto, '1 unidade · 1 data faltando');
+});
+
+test('associadosPorTitular: aninha o associado no titular da mesma unidade, sem repetir', () => {
+  const linha = (idpessoa_cv: number, unidades: [number, string][]) => ({
+    pessoa: { idpessoa_cv },
+    unidades: unidades.map(([idreserva_cv, papel]) => ({ reserva: { idreserva_cv }, vinculo: { papel } })),
+  }) as unknown as Parameters<typeof associadosPorTitular>[0][number];
+  const mapa = associadosPorTitular([
+    linha(1, [[10, 'titular'], [11, 'titular']]),
+    linha(2, [[10, 'associado'], [11, 'associado']]),
+    linha(3, [[99, 'associado']]),
+    linha(4, [[12, 'titular']]),
+  ]);
+  assert.deepEqual(mapa.get(1)?.map(c => c.pessoa.idpessoa_cv), [2]);
+  assert.equal(mapa.has(4), false);
+  assert.equal(mapa.size, 1);
 });
