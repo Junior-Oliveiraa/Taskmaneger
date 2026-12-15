@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Periodo, periodoAnoAnterior, periodoAnterior } from '../../lib/cvComercial';
 import { BOTAO_FILTRO, ICONE_FILTRO, TEXTO_APOIO } from './filtroEstilo';
@@ -209,6 +210,39 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData, se
     return () => window.removeEventListener('keydown', esc);
   }, [aberto]);
 
+  // O painel abre no <body>, preso à tela: assim nenhuma área com rolagem em
+  // volta do botão o corta. No desktop ele sai do botão e é empurrado para
+  // caber na janela; no celular fica nas classes de tela cheia.
+  const botaoRef = useRef<HTMLButtonElement>(null);
+  const painelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!aberto) { setPos(null); return; }
+    const posicionar = () => {
+      const b = botaoRef.current?.getBoundingClientRect();
+      const p = painelRef.current;
+      if (!b || !p || !window.matchMedia('(min-width: 768px)').matches) { setPos(null); return; }
+      const margem = 12;
+      const larg = p.offsetWidth;
+      const alt = p.scrollHeight;
+      const left = Math.max(margem, Math.min(b.left, window.innerWidth - larg - margem));
+      const abaixo = window.innerHeight - b.bottom - 8 - margem;
+      const acima = b.top - 8 - margem;
+      // Abre para cima só quando embaixo não cabe e em cima há mais espaço.
+      const paraCima = alt > abaixo && acima > abaixo;
+      const maxHeight = paraCima ? acima : abaixo;
+      const top = paraCima ? Math.max(margem, b.top - 8 - Math.min(alt, acima)) : b.bottom + 8;
+      setPos({ top, left, maxHeight, overflowY: alt > maxHeight ? 'auto' : 'visible' });
+    };
+    posicionar();
+    window.addEventListener('resize', posicionar);
+    window.addEventListener('scroll', posicionar, true);
+    return () => {
+      window.removeEventListener('resize', posicionar);
+      window.removeEventListener('scroll', posicionar, true);
+    };
+  }, [aberto]);
+
   const anos = useMemo(() => {
     const fim = Number(hoje.slice(0, 4));
     const inicio = Math.min(Number(primeiraData.slice(0, 4)), fim);
@@ -258,6 +292,7 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData, se
   return (
     <div className="relative">
       <button
+        ref={botaoRef}
         type="button"
         onClick={() => (aberto ? setAberto(false) : abrir())}
         aria-haspopup="dialog"
@@ -271,13 +306,15 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData, se
         <ChevronDown size={12} className={`transition-transform ${aberto ? "rotate-180" : ""}`} />
       </button>
 
-      {aberto && (
+      {aberto && createPortal(
         <>
           <div className="fixed inset-0 z-40" onClick={() => setAberto(false)} />
           <div
+            ref={painelRef}
             role="dialog"
             aria-label="Selecionar período"
-            className="fixed inset-x-3 top-24 max-h-[calc(100vh-7rem)] overflow-y-auto md:overflow-visible md:max-h-none md:absolute md:inset-x-auto md:top-full md:left-0 md:mt-2 z-50 flex flex-col md:flex-row bg-[#141417] border border-zinc-800 rounded-xl shadow-2xl shadow-black/60"
+            style={pos ?? undefined}
+            className="fixed inset-x-3 top-24 max-h-[calc(100vh-7rem)] overflow-y-auto md:overflow-visible md:max-h-none md:inset-x-auto md:top-0 md:left-0 z-50 flex flex-col md:flex-row bg-[#141417] border border-zinc-800 rounded-xl shadow-2xl shadow-black/60 custom-scrollbar"
           >
             {/* Atalhos */}
             <div role="radiogroup" aria-label="Atalhos de período" className="flex md:flex-col gap-1 md:gap-0 p-2 md:py-2 md:px-1.5 overflow-x-auto md:overflow-visible no-scrollbar border-b md:border-b-0 md:border-r border-zinc-800 md:w-44 shrink-0">
@@ -383,7 +420,8 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData, se
               </div>
             </div>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
