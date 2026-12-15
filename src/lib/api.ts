@@ -1780,3 +1780,27 @@ export async function fetchRelatorioVendasBaseline(hoje: string, alvo: string): 
     rows: (data || []).map((r: any) => ({ projectId: r.project_id, situacao: r.situacao, unidades: Number(r.unidades), vgv: Number(r.vgv) })),
   };
 }
+
+/** Foto do estoque no fechamento de `alvo` (a mais recente até essa data), sem recorrer a fotos posteriores. */
+export async function fetchRelatorioVendasFotoAte(alvo: string): Promise<{ referencia: string | null; rows: RelatorioVendasSnapshotRow[] }> {
+  const { data: antes, error } = await supabase.from('relatorio_vendas_snapshots')
+    .select('referencia').lte('referencia', alvo).order('referencia', { ascending: false }).limit(1);
+  if (error) throw error;
+  const referencia: string | null = antes?.[0]?.referencia ?? null;
+  if (!referencia) return { referencia: null, rows: [] };
+  const { data, error: rowsError } = await supabase.from('relatorio_vendas_snapshots')
+    .select('project_id, situacao, unidades, vgv').eq('referencia', referencia);
+  if (rowsError) throw rowsError;
+  return {
+    referencia,
+    rows: (data || []).map((r: any) => ({ projectId: r.project_id, situacao: r.situacao, unidades: Number(r.unidades), vgv: Number(r.vgv) })),
+  };
+}
+
+/** Data da foto do estoque mais antiga (início do atalho "Máximo" em Estoque e VGV). */
+export async function fetchRelatorioVendasPrimeiraFoto(): Promise<string | null> {
+  const { data, error } = await supabase.from('relatorio_vendas_snapshots')
+    .select('referencia').order('referencia', { ascending: true }).limit(1);
+  if (error) throw error;
+  return data?.[0]?.referencia ?? null;
+}

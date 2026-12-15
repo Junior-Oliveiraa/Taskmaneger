@@ -5,12 +5,15 @@ import { Project, SiengeTabelaVendaUnidade, SiengeTabelaVendaVersao, SiengeVenda
 import { formatMoeda } from '../lib/lpCorretor';
 import RelatorioVendasEmailPanel from './RelatorioVendasEmailPanel';
 import { usePermissoes } from '../lib/permissoes';
-import { fetchRelatorioVendasConfig, saveRelatorioVendasProjetosExcluidos, fetchRelatorioVendasBaseline } from '../lib/api';
+import { fetchRelatorioVendasConfig, saveRelatorioVendasProjetosExcluidos, fetchRelatorioVendasBaseline, fetchRelatorioVendasFotoAte, fetchRelatorioVendasPrimeiraFoto } from '../lib/api';
+import SeletorPeriodo, { SelecaoPeriodo, resolverAtalho } from './comercial/SeletorPeriodo';
 
-// ── Comparação com a semana anterior ────────────────────────────────────────
-// Espelha a Edge Function relatorio-vendas: a base é a foto diária do
-// fechamento de 7 dias antes de hoje (fuso de Brasília), e a "semana" vai do
-// dia seguinte a essa foto até hoje.
+// ── Período ─────────────────────────────────────────────────────────────────
+// O estoque é uma posição, não um fluxo: o período escolhe a posição mostrada
+// (a do fim do período; hoje = dados ao vivo, antes disso = a foto diária do
+// fechamento daquele dia) e a base da variação (a foto do fechamento da véspera
+// do início). O padrão "Últimos 7 dias" é a mesma comparação semanal da Edge
+// Function relatorio-vendas.
 
 const hojeBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
@@ -50,7 +53,7 @@ function VariacaoCartao({ atual, anterior }: { atual: Bucket; anterior?: Bucket 
   const dv = atual.vgv - anterior.vgv;
   const du = atual.unidades - anterior.unidades;
   if (Math.abs(dv) < ZERO && du === 0) {
-    return <p className="text-[11px] text-zinc-600 mt-1.5">= sem variação na semana</p>;
+    return <p className="text-[11px] text-zinc-600 mt-1.5">= sem variação no período</p>;
   }
   const sobe = dv > ZERO || (Math.abs(dv) < ZERO && du > 0);
   const Seta = sobe ? TrendingUp : TrendingDown;
@@ -66,7 +69,7 @@ function VariacaoCartao({ atual, anterior }: { atual: Bucket; anterior?: Bucket 
   );
 }
 
-/** Variação da semana embaixo do valor na tabela ("−R$ 1,2 mi · −1 un."); nada quando não mudou. */
+/** Variação do período embaixo do valor na tabela ("−R$ 1,2 mi · −1 un."); nada quando não mudou. */
 function VariacaoCelula({ atual, anterior }: { atual: Bucket; anterior?: Bucket }) {
   if (!anterior) return null;
   const dv = atual.vgv - anterior.vgv;
@@ -195,14 +198,48 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
   const { isAdmin } = usePermissoes();
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'ordem', dir: 'asc' });
 
+  // A data de hoje entra nas chaves para a tela, se ficar aberta virando a
+  // meia-noite, passar a usar as fotos certas.
+  const hoje = hojeBrasilia();
+  const { data: primeiraFoto } = useQuery({
+    queryKey: ['relatorioVendasPrimeiraFoto'],
+    queryFn: fetchRelatorioVendasPrimeiraFoto,
+    staleTime: 60 * 60 * 1000,
+  });
+  const [selecao, setSelecao] = useState<SelecaoPeriodo>(() => ({
+    atalho: 'ultimos_7', ...resolverAtalho('ultimos_7', hoje, hoje)!, comparar: false, tipoComparacao: 'anterior',
+  }));
+  // Fim no passado: a posição é a foto do fechamento daquele dia.
+  const aoVivo = selecao.ate >= hoje;
+  const { data: fotoFim, isLoading: carregandoFotoFim } = useQuery({
+    queryKey: ['relatorioVendasFotoAte', selecao.ate],
+    queryFn: () => fetchRelatorioVendasFotoAte(selecao.ate),
+    enabled: !aoVivo,
+    staleTime: 10 * 60 * 1000,
+  });
+  const refFim = aoVivo ? null : fotoFim?.referencia ?? null;
+  const semFotoFim = !aoVivo && !carregandoFotoFim && !refFim;
+
   // Cada versão tem os próprios valores; só a principal alimenta VGV — as
   // demais são cenários comerciais e contariam a mesma unidade duas vezes.
   const linhas = useMemo<LinhaResumo[]>(() => {
-    const principalPorProjeto = new Map<string, string>();
-    versoes.forEach(v => { if (v.principal) principalPorProjeto.set(v.projectId, v.id); });
-
     const porProjeto = new Map<string, LinhaResumo>();
     projects.forEach(p => porProjeto.set(p.id, { project: p, total: { unidades: 0, vgv: 0 }, porSituacao: emptyBuckets() }));
+
+    if (!aoVivo) {
+      (fotoFim?.rows ?? []).forEach(r => {
+        const linha = porProjeto.get(r.projectId);
+        if (!linha) return;
+        linha.total.unidades += r.unidades;
+        linha.total.vgv += r.vgv;
+        const b = linha.porSituacao[r.situacao];
+        if (b) { b.unidades += r.unidades; b.vgv += r.vgv; }
+      });
+      return projects.map(p => porProjeto.get(p.id)!);
+    }
+
+    const principalPorProjeto = new Map<string, string>();
+    versoes.forEach(v => { if (v.principal) principalPorProjeto.set(v.projectId, v.id); });
 
     unidades.forEach(u => {
       const linha = porProjeto.get(u.projectId);
@@ -217,7 +254,7 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
     });
 
     return projects.map(p => porProjeto.get(p.id)!);
-  }, [projects, unidades, versoes]);
+  }, [projects, unidades, versoes, aoVivo, fotoFim]);
 
   const linhasFiltradas = useMemo(() => {
     let out = linhas;
@@ -251,19 +288,19 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
     return { total, porSituacao };
   }, [linhasFiltradas]);
 
-  // Base da comparação semanal. A data de hoje entra na chave para a tela, se
-  // ficar aberta virando a meia-noite, passar a comparar com a foto certa.
-  const hoje = hojeBrasilia();
+  // Base da variação: o fechamento da véspera do início do período.
   const { data: baseline } = useQuery({
-    queryKey: ['relatorioVendasBaseline', hoje],
-    queryFn: () => fetchRelatorioVendasBaseline(hoje, addDias(hoje, -7)),
+    queryKey: ['relatorioVendasBaseline', hoje, selecao.de],
+    queryFn: () => fetchRelatorioVendasBaseline(hoje, addDias(selecao.de, -1)),
     staleTime: 10 * 60 * 1000,
   });
-  const referencia = baseline?.referencia ?? null;
+  // Base que não é anterior à posição mostrada não tem o que comparar.
+  const refBase = baseline?.referencia ?? null;
+  const referencia = refBase && (aoVivo || (refFim !== null && refBase < refFim)) ? refBase : null;
 
   const anteriorPorProjeto = useMemo(() => {
     const map = new Map<string, { total: Bucket; porSituacao: Record<SiengeVendaSituacao, Bucket> }>();
-    if (!baseline?.referencia) return map;
+    if (!baseline || !referencia) return map;
     projects.forEach(p => map.set(p.id, { total: { unidades: 0, vgv: 0 }, porSituacao: emptyBuckets() }));
     baseline.rows.forEach(r => {
       const a = map.get(r.projectId);
@@ -274,7 +311,7 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
       if (b) { b.unidades += r.unidades; b.vgv += r.vgv; }
     });
     return map;
-  }, [baseline, projects]);
+  }, [baseline, referencia, projects]);
 
   const consolidadoAnterior = useMemo(() => {
     if (!referencia) return null;
@@ -293,7 +330,10 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
     return { total, porSituacao };
   }, [referencia, linhasFiltradas, anteriorPorProjeto]);
 
-  const periodo = periodoExtenso(referencia ? addDias(referencia, 1) : addDias(hoje, -6), hoje);
+  // O texto do cabeçalho diz as datas que valeram de fato (a foto mais próxima, quando falta a do dia).
+  const fimEfetivo = aoVivo ? hoje : refFim ?? selecao.ate;
+  const inicioEfetivo = referencia ? addDias(referencia, 1) : selecao.de;
+  const periodo = periodoExtenso(inicioEfetivo <= fimEfetivo ? inicioEfetivo : fimEfetivo, fimEfetivo);
 
   const situacoesOrdenadas = SITUACOES.filter(s => situacoesVisiveis.includes(s));
 
@@ -319,9 +359,10 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
       : { key, dir: key === 'nome' ? 'asc' : 'desc' });
   };
 
-  const filtrosAtivos = selectedProjectIds !== null || situacoesVisiveis.length !== SITUACOES.length || sort.key !== 'ordem';
+  const filtrosAtivos = selectedProjectIds !== null || situacoesVisiveis.length !== SITUACOES.length || sort.key !== 'ordem' || selecao.atalho !== 'ultimos_7';
   const limparFiltros = () => {
     setSelectedProjectIds(null);
+    setSelecao({ atalho: 'ultimos_7', ...resolverAtalho('ultimos_7', hoje, hoje)!, comparar: false, tipoComparacao: 'anterior' });
     setSituacoesVisiveis(SITUACOES);
     setSort({ key: 'ordem', dir: 'asc' });
   };
@@ -346,7 +387,8 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
             <h2 className="text-sm font-bold text-zinc-100">Dashboard de Vendas</h2>
             <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">
               <CalendarRange size={12} className="shrink-0 text-zinc-600" />
-              <span>Semana de {periodo}</span>
+              <span>{periodo}</span>
+              {!aoVivo && refFim && <span className="text-zinc-600">· posição de {dataCurta(refFim)}</span>}
               {referencia && <span className="text-zinc-600">· comparado a {dataCurta(referencia)}</span>}
             </p>
           </div>
@@ -433,6 +475,14 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
             </div>
           </div>
 
+          <SeletorPeriodo
+            valor={selecao}
+            onChange={setSelecao}
+            hoje={hoje}
+            primeiraData={primeiraFoto ?? hoje}
+            semComparacao
+          />
+
           <div className={`flex items-center gap-0.5 ${CTL_H} px-1 bg-zinc-900/60 border border-zinc-800 rounded-lg`}>
             {SITUACOES.map(s => {
               const on = situacoesVisiveis.includes(s);
@@ -467,6 +517,13 @@ export default function SiengeVendasDashboard({ projects: todosProjects, unidade
             </button>
           )}
         </div>
+
+        {semFotoFim && (
+          <p className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 card-pad text-xs text-zinc-400">
+            Não há foto do estoque até {dataCurta(selecao.ate)}.
+            {primeiraFoto && <> As fotos diárias começam em {dataCurta(primeiraFoto)}.</>}
+          </p>
+        )}
 
         {/* Consolidado — total em destaque e a composição logo abaixo */}
         <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/30 card-pad flex flex-col gap-4">

@@ -179,12 +179,14 @@ function CabecalhoMes({ ym, anos, onChange }: { ym: string; anos: number[]; onCh
 
 const DATA = 'h-9 w-full min-w-0 px-2.5 text-xs text-zinc-100 bg-zinc-900 border border-zinc-800 rounded-lg outline-none focus:border-blue-500/60';
 
-export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData }: {
+export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData, semComparacao }: {
   valor: SelecaoPeriodo;
   onChange: (s: SelecaoPeriodo) => void;
   hoje: string;
   /** Data mais antiga com venda: é o início do atalho "Máximo". */
   primeiraData: string;
+  /** Esconde o "Comparar com" (telas em que a comparação é sempre início × fim do período). */
+  semComparacao?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [rascunho, setRascunho] = useState(valor);
@@ -338,7 +340,7 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData }: 
               </div>
 
               {/* Comparação */}
-              <div className="flex items-center gap-2 flex-wrap">
+              {!semComparacao && <div className="flex items-center gap-2 flex-wrap">
                 <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -361,7 +363,7 @@ export default function SeletorPeriodo({ valor, onChange, hoje, primeiraData }: 
                 {rascunho.comparar && comp?.de && comp.ate && valido && (
                   <span className="text-[11px] text-zinc-500 tabular-nums">{dataBr(comp.de)} – {dataBr(comp.ate)}</span>
                 )}
-              </div>
+              </div>}
 
               <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
                 <span className="text-[11px] text-zinc-500">Fuso horário das datas: America/Sao_Paulo</span>
