@@ -313,6 +313,8 @@ export interface PontoSerie {
   fracaoMeses: number;
   /** A mesma cobertura aberta por mês ('2026-03' → 0,5): a meta varia de mês a mês. */
   meses: Record<string, number>;
+  /** Vendas que formam o ponto: o detalhe de unidades ao clicar na coluna. */
+  vendas: CvReserva[];
 }
 
 export interface Kpis {
@@ -699,13 +701,13 @@ function montarSerie(vendas: CvReserva[], p: Periodo): { serie: PontoSerie[]; gr
     const chave = chaveDe(ymd);
     if (granularidade === 'semana') {
       // Rótulo pelo primeiro dia da semana dentro do período; o longo ganha o fim depois.
-      return { chave, label: `${String(d).padStart(2, '0')}/${MES_CURTO[m - 1]}`, labelLongo: `${d} de ${MES_LONGO[m - 1]}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {} };
+      return { chave, label: `${String(d).padStart(2, '0')}/${MES_CURTO[m - 1]}`, labelLongo: `${d} de ${MES_LONGO[m - 1]}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {}, vendas: [] };
     }
     if (granularidade === 'mês') {
-      return { chave, label: `${MES_CURTO[m - 1]}/${String(y).slice(2)}`, labelLongo: `${MES_LONGO[m - 1]} de ${y}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {} };
+      return { chave, label: `${MES_CURTO[m - 1]}/${String(y).slice(2)}`, labelLongo: `${MES_LONGO[m - 1]} de ${y}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {}, vendas: [] };
     }
     const tri = Math.ceil(m / 3);
-    return { chave, label: `${tri}T${String(y).slice(2)}`, labelLongo: `${tri}º trimestre de ${y}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {} };
+    return { chave, label: `${tri}T${String(y).slice(2)}`, labelLongo: `${tri}º trimestre de ${y}`, valor: 0, unidades: 0, fracaoMeses: 0, meses: {}, vendas: [] };
   };
 
   // Dia a dia, para saber quanto de cada mês o período cobre: a meta mensal é
@@ -726,7 +728,7 @@ function montarSerie(vendas: CvReserva[], p: Periodo): { serie: PontoSerie[]; gr
   }
   vendas.forEach(r => {
     const ponto = porChave.get(chaveDe(r.data_venda as string));
-    if (ponto) { ponto.valor += r.valor_contrato; ponto.unidades += 1; }
+    if (ponto) { ponto.valor += r.valor_contrato; ponto.unidades += 1; ponto.vendas.push(r); }
   });
   if (granularidade === 'semana') {
     serie.forEach(p => {

@@ -33,6 +33,9 @@ function fmtCompacto(n: number, prefixo = true) {
 const fmtMilhoes = (n: number) =>
   `R$ ${(n / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mi`;
 
+/** Abreviado e sempre em milhões, para caber no gráfico: "3,3 M", "12,1 M". */
+const fmtM = (n: number) => `${(n / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
+
 /** Nome de pessoa ou imobiliária: duas palavras na tela, inteiro no balão. */
 function Nome({ nome }: { nome: string | null }) {
   if (!nome) return <>–</>;
@@ -386,6 +389,8 @@ export function PainelDesempenho({ dados, hoje = hojeBrasilia(), metas = null, v
 }) {
   const [empreendimentos, setEmpreendimentos] = useState<number[] | null>(null);
   const [aberto, setAberto] = useState<number | null>(null);
+  // Coluna de "Meta x realizado" aberta: mostra as unidades vendidas do período.
+  const [pontoAberto, setPontoAberto] = useState<string | null>(null);
   // Item clicado num gráfico (origem, reservas, perfil) → tabela das unidades abaixo da seção.
   const [detalhe, setDetalhe] = useState<{ grafico: GraficoDetalhe; label: string } | null>(null);
   // Ao abrir (ou trocar) o detalhe, a tela rola até ele se ficou fora da vista.
@@ -610,6 +615,8 @@ export function PainelDesempenho({ dados, hoje = hojeBrasilia(), metas = null, v
     const futuro = ehFuturo(p);
     return { ...p, futuro, valorPonto: p.valor, metaPonto: m, realizado: futuro ? null : acumulado, meta: m === null ? null : metaAcumulada };
   });
+  // Some sozinho se a coluna deixar de existir com outro filtro ou período.
+  const pontoSelecionado = pontoAberto ? curva.find(p => p.chave === pontoAberto && !p.futuro) ?? null : null;
   const rotuloSerie = painel.granularidade === 'semana' ? 'Semana' : painel.granularidade === 'mês' ? 'Mês' : 'Trimestre';
 
   return (
@@ -797,12 +804,17 @@ export function PainelDesempenho({ dados, hoje = hojeBrasilia(), metas = null, v
           >
             <GraficoColunasMeta
               formatarEixo={n => fmtCompacto(n, false)}
-              formatarRotulo={n => fmtCompacto(n, false)}
+              formatarRotulo={fmtM}
               colunas={curva.map(p => ({
                 chave: p.chave,
                 label: p.label,
                 valor: p.valorPonto,
                 meta: p.metaPonto,
+                unidades: p.futuro ? undefined : p.unidades,
+                ...(p.futuro ? {} : {
+                  onClick: () => setPontoAberto(pontoAberto === p.chave ? null : p.chave),
+                  ativo: pontoAberto === p.chave,
+                }),
                 aria: p.futuro
                   ? `${p.labelLongo}: ainda não chegou${p.metaPonto === null ? '' : `, meta ${fmtMoeda(p.metaPonto)}`}`
                   : `${p.labelLongo}: vendido ${fmtMoeda(p.valorPonto)}${p.metaPonto === null ? '' : `, meta ${fmtMoeda(p.metaPonto)}`}`,
@@ -824,10 +836,36 @@ export function PainelDesempenho({ dados, hoje = hojeBrasilia(), metas = null, v
                     <p className="tabular-nums text-zinc-500">
                       Acumulado: {fmtMoeda(p.realizado ?? 0)}{p.meta !== null && ` de ${fmtMoeda(p.meta)}`}
                     </p>
+                    <p className="text-zinc-500">Clique para ver as unidades</p>
                   </>
                 ),
               }))}
             />
+            {pontoSelecionado && (
+              <section aria-label={`Unidades vendidas em ${pontoSelecionado.labelLongo}`} className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/40 overflow-hidden animate-fade-in">
+                <header className="flex items-start justify-between gap-3 px-3 py-2.5 border-b border-zinc-800/70">
+                  <div className="min-w-0">
+                    <h3 className="text-[13px] font-semibold text-zinc-100 capitalize">{pontoSelecionado.labelLongo}</h3>
+                    <p className="text-[11px] text-zinc-500 tabular-nums">
+                      {fmtInt(pontoSelecionado.unidades)} {pontoSelecionado.unidades === 1 ? 'unidade vendida' : 'unidades vendidas'} · {fmtMoeda(pontoSelecionado.valorPonto)}
+                      {pontoSelecionado.metaPonto !== null && ` · meta ${fmtMoeda(pontoSelecionado.metaPonto)} (${fmtPct(pontoSelecionado.metaPonto ? pontoSelecionado.valorPonto / pontoSelecionado.metaPonto : 0)})`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPontoAberto(null)}
+                    aria-label="Fechar as unidades do período"
+                    className="shrink-0 p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <X size={14} />
+                  </button>
+                </header>
+                {pontoSelecionado.vendas.length > 0
+                  ? <VendasDoEmpreendimento comEmpreendimento className="px-3 py-2" tabelaPor={tabelaPor}
+                      vendas={[...pontoSelecionado.vendas].sort((a, b) => (b.data_venda ?? '').localeCompare(a.data_venda ?? ''))} />
+                  : <p className="px-3 py-4 text-xs text-zinc-500">Nenhuma unidade vendida neste período.</p>}
+              </section>
+            )}
           </CardGrafico>
         </div>
 

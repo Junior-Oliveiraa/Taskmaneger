@@ -240,8 +240,12 @@ export interface ColunaMeta {
   label: string;
   valor: number;
   meta: number | null;
+  /** Unidades vendidas no período, escritas junto ao valor. */
+  unidades?: number;
   tip: React.ReactNode;
   aria: string;
+  onClick?: () => void;
+  ativo?: boolean;
 }
 
 /** Altura mínima do gráfico; com espaço sobrando no card, ele cresce até ocupá-lo. */
@@ -279,13 +283,17 @@ export function GraficoColunasMeta({ colunas, formatarEixo, formatarRotulo }: {
   if (maximo <= 0) return <SemDados />;
 
   const passo = passoRedondo(maximo, 3);
-  const topo = Math.ceil(maximo / passo) * passo;
+  // Folga no topo: o rótulo (valor + unidades) fica acima da coluna mais alta.
+  const topo = Math.ceil((maximo * 1.15) / passo) * passo;
   const ticks: number[] = [];
   for (let t = 0; t <= topo + passo / 2; t += passo) ticks.push(t);
   const y = (v: number) => ALTURA_META - (v / topo) * ALTURA_META;
 
   const n = colunas.length;
   const iMax = colunas.reduce((m, c, i) => (c.valor > colunas[m].valor ? i : m), 0);
+  // Poucas colunas: todas ganham valor, unidades e meta escritos; muitas: só a maior e a última.
+  const detalhado = n <= 14;
+  const algumAtivo = colunas.some(c => c.ativo);
   const cadaLabel = Math.ceil(n / 12);
 
   // Meta ligada ponto a ponto pelo centro de cada coluna; período sem meta interrompe a linha.
@@ -317,16 +325,18 @@ export function GraficoColunasMeta({ colunas, formatarEixo, formatarRotulo }: {
           ))}
           <div className="absolute inset-0 flex items-end">
             {colunas.map((c, i) => {
-              const rotular = c.valor > 0 && (i === iMax || i === n - 1) && n <= 31;
+              const rotular = c.valor > 0 && (detalhado || ((i === iMax || i === n - 1) && n <= 31));
               return (
                 <div
                   key={c.chave}
                   {...props(c.tip, c.aria)}
-                  className="group relative flex-1 min-w-0 h-full flex flex-col items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-zinc-800/30"
+                  {...clicavel(c.onClick, c.ativo)}
+                  className={`group relative flex-1 min-w-0 h-full flex flex-col items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-zinc-800/30 ${c.onClick ? 'cursor-pointer' : ''} ${c.ativo ? 'bg-zinc-800/50' : ''} ${algumAtivo && !c.ativo ? 'opacity-50' : ''}`}
                 >
                   {rotular && (
-                    <span className="mb-1 text-[10px] font-semibold text-zinc-300 tabular-nums whitespace-nowrap">
-                      {formatarRotulo(c.valor)}
+                    <span className="mb-1 flex flex-col items-center leading-tight tabular-nums whitespace-nowrap">
+                      <span className="text-[11px] font-bold text-zinc-100">{formatarRotulo(c.valor)}</span>
+                      {c.unidades !== undefined && <span className="text-[9px] text-zinc-400">{c.unidades} un.</span>}
                     </span>
                   )}
                   {/* Até a meta a coluna é azul; só o que passou dela fica verde. */}
@@ -365,9 +375,12 @@ export function GraficoColunasMeta({ colunas, formatarEixo, formatarRotulo }: {
       <div className="pl-12">
         <div className="flex mt-1.5" aria-hidden>
           {colunas.map((c, i) => (
-            <div key={c.chave} className="flex-1 min-w-0 flex justify-center text-[10px] text-zinc-500 whitespace-nowrap">
+            <div key={c.chave} className="flex-1 min-w-0 flex flex-col items-center text-[10px] text-zinc-500 whitespace-nowrap">
               {(n - 1 - i) % cadaLabel === 0 && (
                 <span className={n > 6 && (n - 1 - i) % (cadaLabel * 2) !== 0 ? 'hidden sm:inline' : ''}>{c.label}</span>
+              )}
+              {detalhado && c.meta !== null && (
+                <span className="text-[9px] tabular-nums hidden sm:inline" style={{ color: COR.cinza }}>meta {formatarRotulo(c.meta)}</span>
               )}
             </div>
           ))}
