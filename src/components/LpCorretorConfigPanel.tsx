@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, Layers, Link2, ListChecks, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Upload, UploadCloud, X } from 'lucide-react';
 import { LpCorretorConfig, LpCorretorFichaItem, LpCorretorImagem, LpCorretorImovel, LpCorretorPlanta, SiengeCalculoRegra, SiengeTabelaVendaColuna, SiengeTabelaVendaUnidade, SiengeTabelaVendaVersao } from '../types';
 import { LpCorretorSlugConflictError, fetchLpCorretorConfigs, publicarTabelaLpCorretorVersao, regenerarTokenValidacaoLp, saveLpCorretorConfig } from '../lib/api';
-import { REGRA_PREFIX, lpCorretorUrl, lpValidacaoUrl, slugifyLpSlug } from '../lib/lpCorretor';
+import { REGRA_PREFIX, lpCorretorUrl, lpValidacaoUrl, slugifyLpSlug, unidadeDoArquivo } from '../lib/lpCorretor';
 import { colunasUnificadas } from '../lib/tabelaAgrupada';
 import { mergeColunasRegras } from '../lib/siengeVendasTabela';
 import { usePermissoes } from '../lib/permissoes';
@@ -43,7 +43,9 @@ interface LpCorretorConfigPanelProps {
 
 const INPUT_CLASS = 'w-full bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-blue-500/50 transition-colors';
 
-type UploadTipo = 'banner' | 'logo' | 'imagens' | 'plantas' | 'book';
+type UploadTipo = 'banner' | 'logo' | 'imagens' | 'plantas' | 'localizacao' | 'book';
+
+const LEGENDA_LOCALIZACAO = 'Localização no pavimento';
 type DestinoColuna = 'oculta' | 'linha' | 'detalhe';
 
 const DESTINOS: { valor: DestinoColuna; label: string; ativo: string }[] = [
@@ -90,6 +92,26 @@ function emptyConfig(projectId: string, projectName: string): LpCorretorConfig {
 async function uploadLpFile(projectId: string, file: File): Promise<string> {
   const path = `lp-corretor/${projectId}/${Date.now()}-${sanitizeFileName(file.name)}`;
   return uploadToStorage('attachments', path, file, UPLOAD_LIMITS.task);
+}
+
+/**
+ * Envia vários arquivos com no máximo `simultaneos` de cada vez, preservando a
+ * ordem. A localização chega às centenas de uma vez (uma imagem por unidade), e
+ * disparar todas juntas estoura conexão e memória no navegador.
+ */
+async function uploadEmLotes(projectId: string, arquivos: File[], simultaneos = 6, onProgresso?: (feitos: number) => void): Promise<string[]> {
+  const urls: string[] = new Array(arquivos.length);
+  let proximo = 0;
+  let feitos = 0;
+  const trabalhador = async () => {
+    while (proximo < arquivos.length) {
+      const i = proximo++;
+      urls[i] = await uploadLpFile(projectId, arquivos[i]);
+      onProgresso?.(++feitos);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(simultaneos, arquivos.length) }, trabalhador));
+  return urls;
 }
 
 // Ponto de partida da legenda de uma planta: o nome do arquivo, sem extensão e
@@ -140,11 +162,13 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
   /** Id da versão sendo publicada — o botão que roda é só o dela. */
   const [publicando, setPublicando] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [progressoLocalizacao, setProgressoLocalizacao] = useState<{ feitos: number; total: number } | null>(null);
 
   const bannerInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const imagensInputRef = useRef<HTMLInputElement>(null);
   const plantasInputRef = useRef<HTMLInputElement>(null);
+  const localizacaoInputRef = useRef<HTMLInputElement>(null);
   const bookInputRef = useRef<HTMLInputElement>(null);
 
   // Config isolada do resto do app (não vive nas queries de App.tsx): carrega
@@ -318,7 +342,30 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
     setEnviando(tipo);
     setErro(null);
     try {
-      if (tipo === 'imagens' || tipo === 'plantas') {
+      if (tipo === 'localizacao') {
+        // Uma imagem por unidade, às dezenas: a unidade sai do nome do arquivo
+        // (PLANTA-303---TIPO-1.jpg → 303). O que não casar entra com o campo
+        // vazio e destacado, para ser preenchido à mão.
+        const arquivos = Array.from(files);
+        setProgressoLocalizacao({ feitos: 0, total: arquivos.length });
+        const urls = await uploadEmLotes(projectId, arquivos, 6, feitos => setProgressoLocalizacao({ feitos, total: arquivos.length }));
+        const nomesUnidades = unidades.map(u => u.unidade);
+        const novas: LpCorretorPlanta[] = urls.map((url, i) => {
+          const un = unidadeDoArquivo(arquivos[i].name, nomesUnidades);
+          return {
+            id: crypto.randomUUID(),
+            url,
+            legenda: LEGENDA_LOCALIZACAO,
+            unidades: un ? [un] : [],
+            terminacoes: [],
+            andares: [],
+            localizacao: true,
+          };
+        });
+        // Funcional: o envio leva minutos, e a config capturada no clique já
+        // não é a atual — espalhar a antiga desfaria o que foi editado no meio.
+        setConfig(c => (c ? { ...c, plantas: [...c.plantas, ...novas] } : c));
+      } else if (tipo === 'imagens' || tipo === 'plantas') {
         const arquivos = Array.from(files);
         const urls = await Promise.all(arquivos.map(f => uploadLpFile(projectId, f)));
         if (tipo === 'imagens') {
@@ -345,6 +392,7 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
       setErro(e.message || 'Erro ao enviar o arquivo.');
     } finally {
       setEnviando(null);
+      setProgressoLocalizacao(null);
     }
   };
 
@@ -1251,9 +1299,9 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
         descricao="Exibidas ao expandir a linha de uma unidade. A ligação é por terminação: '01' vale para 101, 201, 1101 e assim por diante. Se a mesma terminação tiver plantas diferentes em andares diferentes, informe o(s) andar(es) para desempatar (ex.: '01' + andar '3' pega só a 301). Uma planta com unidades específicas preenchidas vale só para elas e ignora terminação e andar — é assim que a cobertura fica com a planta própria mesmo tendo a mesma terminação das demais. Com todos os campos em branco, a planta vale para o empreendimento inteiro (ex.: pavimento)."
       >
         <input ref={plantasInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleUpload('plantas', e.target.files); e.target.value = ''; }} />
-        {config.plantas.length > 0 && (
+        {config.plantas.some(p => !p.localizacao) && (
           <div className="flex flex-col gap-2">
-            {config.plantas.map(planta => {
+            {config.plantas.filter(p => !p.localizacao).map(planta => {
               const atualizar = (mudanca: Partial<LpCorretorPlanta>) => patch({
                 plantas: config.plantas.map((p: LpCorretorPlanta) => p.id === planta.id ? { ...p, ...mudanca } : p),
               });
@@ -1324,6 +1372,74 @@ export default function LpCorretorConfigPanel({ projectId, projectName, terceiro
           className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold text-blue-400 hover:text-blue-300 transition-colors disabled:opacity-50 self-start"
         >
           {enviando === 'plantas' ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} strokeWidth={3} />} Adicionar plantas
+        </button>
+      </Secao>
+
+      <Secao
+        titulo="Localização no pavimento"
+        descricao="O pavimento inteiro com a unidade marcada. É o primeiro slide ao expandir a unidade, e a planta da unidade vem logo depois. Selecione várias imagens de uma vez: a unidade é lida do nome do arquivo (ex.: PLANTA-303-TIPO-1.jpg vai para a 303). O que não for reconhecido fica destacado para preencher à mão."
+      >
+        <input ref={localizacaoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { handleUpload('localizacao', e.target.files); e.target.value = ''; }} />
+        {(() => {
+          const localizacoes = config.plantas
+            .filter(p => p.localizacao)
+            .sort((a, b) => (a.unidades[0] || '').localeCompare(b.unidades[0] || '', 'pt-BR', { numeric: true }));
+          const comLocalizacao = new Set(localizacoes.flatMap(p => p.unidades.map(u => normalizarNome(u))));
+          // Disponíveis sem localização: é o que o corretor vai abrir e não
+          // achar. Vendidas não entram — não aparecem no filtro padrão.
+          const faltando = [...new Set(unidades.filter(u => u.situacao === 'disponivel').map(u => u.unidade.trim()))]
+            .filter(u => !comLocalizacao.has(normalizarNome(u)))
+            .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+          const listaDe = (texto: string) => texto.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+          return (
+            <>
+              {localizacoes.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {localizacoes.map(loc => {
+                    const semUnidade = loc.unidades.length === 0;
+                    return (
+                      <div key={loc.id} className={`flex items-center gap-1.5 p-1 rounded-lg border ${semUnidade ? 'border-amber-500/50 bg-amber-500/5' : 'border-zinc-800'}`}>
+                        <button type="button" onClick={() => setPreview(loc.url)} title="Ver em tamanho maior" className="shrink-0">
+                          <img src={loc.url} alt="" loading="lazy" className="w-9 h-9 object-contain rounded-md bg-zinc-950 cursor-zoom-in" />
+                        </button>
+                        <input
+                          type="text"
+                          value={loc.unidades.join(', ')}
+                          onChange={e => patch({
+                            plantas: config.plantas.map((p: LpCorretorPlanta) => p.id === loc.id ? { ...p, unidades: listaDe(e.target.value) } : p),
+                          })}
+                          placeholder="Unidade"
+                          title={semUnidade ? 'Unidade não reconhecida no nome do arquivo — preencha' : undefined}
+                          className={`${INPUT_CLASS} px-2 py-1.5 min-w-0`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => patch({ plantas: config.plantas.filter(p => p.id !== loc.id) })}
+                          className="p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors shrink-0"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {localizacoes.length > 0 && faltando.length > 0 && (
+                <p className="text-[11px] text-amber-400/90">
+                  {faltando.length} {faltando.length === 1 ? 'unidade disponível sem localização' : 'unidades disponíveis sem localização'}: {faltando.join(', ')}
+                </p>
+              )}
+            </>
+          );
+        })()}
+        <button
+          type="button"
+          onClick={() => localizacaoInputRef.current?.click()}
+          disabled={enviando === 'localizacao'}
+          className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold text-blue-400 hover:text-blue-300 transition-colors disabled:opacity-50 self-start"
+        >
+          {enviando === 'localizacao' ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} strokeWidth={3} />}
+          {progressoLocalizacao ? `Enviando ${progressoLocalizacao.feitos} de ${progressoLocalizacao.total}...` : 'Adicionar localizações'}
         </button>
       </Secao>
 

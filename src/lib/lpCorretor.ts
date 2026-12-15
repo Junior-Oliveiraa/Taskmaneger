@@ -148,12 +148,21 @@ function andarPorTerminacao(alvo: string, terminacao: string): string {
  *      andar informado, a terminação sozinha decide, como antes.
  *   3. Plantas gerais (sem unidades e sem terminações) — o pavimento, que vale
  *      para o empreendimento inteiro, inclusive para as coberturas.
+ *
+ * Antes de todas elas vem a localização: o pavimento com a unidade marcada.
+ * Ela fica fora da regra 1 de propósito — listar a unidade numa localização
+ * não pode desligar a planta da unidade, que é justamente o segundo slide.
+ * Localização sem unidade informada não aparece em lugar nenhum: um pavimento
+ * com uma unidade marcada não serve a nenhuma outra.
  */
 export function plantasDaUnidade(plantas: LpCorretorPlanta[], unidade: string): LpCorretorPlanta[] {
   const alvo = unidade.trim().toLowerCase();
 
-  const proprias = plantas.filter(p => limpar(p.unidades).includes(alvo));
-  const semLista = plantas.filter(p => limpar(p.unidades).length === 0);
+  const localizacoes = plantas.filter(p => p.localizacao && limpar(p.unidades).includes(alvo));
+  const comuns = plantas.filter(p => !p.localizacao);
+
+  const proprias = comuns.filter(p => limpar(p.unidades).includes(alvo));
+  const semLista = comuns.filter(p => limpar(p.unidades).length === 0);
 
   const porTerminacao = proprias.length > 0
     ? []
@@ -167,7 +176,30 @@ export function plantasDaUnidade(plantas: LpCorretorPlanta[], unidade: string): 
 
   const gerais = semLista.filter(p => limpar(p.terminacoes).length === 0);
 
-  return [...proprias, ...porTerminacao, ...gerais];
+  return [...localizacoes, ...proprias, ...porTerminacao, ...gerais];
+}
+
+/**
+ * Unidade que o nome de um arquivo aponta, entre as unidades do empreendimento,
+ * ou null. Casa pelos números do nome: 'PLANTA-303---TIPO-1-ID1.jpg' tem 303, 1
+ * e 1, e só 303 é unidade; 'LJ-03.png' tem 03, que é o número de 'Loja 03'.
+ * Vence o número mais longo que bata, e só quando ele aponta uma unidade só —
+ * na dúvida o campo fica vazio para a pessoa preencher, em vez de ligar a
+ * imagem à unidade errada.
+ */
+export function unidadeDoArquivo(nomeArquivo: string, unidades: string[]): string | null {
+  const numeros = (nomeArquivo.replace(/\.[^.]+$/, '').match(/\d+/g) || [])
+    .sort((a, b) => b.length - a.length);
+  const semZeros = (s: string) => s.replace(/^0+/, '') || '0';
+  const unicas = [...new Set(unidades.map(u => u.trim()).filter(Boolean))];
+  for (const n of numeros) {
+    const exatas = unicas.filter(u => u.replace(/\D/g, '') === n);
+    if (exatas.length === 1) return exatas[0];
+    if (exatas.length > 1) continue;
+    const aproximadas = unicas.filter(u => /\d/.test(u) && semZeros(u.replace(/\D/g, '')) === semZeros(n));
+    if (aproximadas.length === 1) return aproximadas[0];
+  }
+  return null;
 }
 
 /** Primeira coluna de área do empreendimento — base do filtro de metragem. */

@@ -462,32 +462,84 @@ function DetalheUnidade({ unidade, entradas, plantas, terceiros, imovel, rotuloI
   larguraVisivel: number;
 }) {
   const [indice, setIndice] = useState(0);
+  const [ampliada, setAmpliada] = useState(false);
+  const toqueX = useRef<number | null>(null);
   const planta = plantas[indice];
   const rotuloMinusculo = rotuloImovel.toLowerCase();
+  const irPara = (i: number) => setIndice((i + plantas.length) % plantas.length);
 
   /* Plantas. A coluna inteira para em 500px — não só a imagem — para a
       legenda e os indicadores acompanharem a largura da planta em vez
       de atravessarem o card. */
   const blocoPlantas = (
-    <div className="flex flex-col gap-2 min-w-0 max-w-[500px]">
+    <div className="flex flex-col gap-2 min-w-0 w-full max-w-[500px]">
       <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Plantas</p>
       {planta ? (
         <>
-          {/* Esticar a planta para a largura toda do card no desktop só
-              engrossaria o traço sem revelar mais nada; abaixo do teto ela
-              acompanha a coluna, mantendo a proporção. O limite de altura
-              segura a planta em pé (retrato), que de outro modo empurraria
-              as informações da unidade para fora da tela — object-contain
-              a encolhe dentro da caixa em vez de cortá-la, e as sobras
-              laterais somem contra o fundo branco. Ele é branco porque a
-              planta vem com traço escuro sobre transparente e sumiria no
-              tema escuro da página. */}
-          <img
-            src={planta.url}
-            alt={planta.legenda || `Planta da unidade ${unidade.unidade}`}
-            loading="lazy"
-            className="w-full h-auto max-h-[400px] object-contain rounded-md border border-zinc-800 bg-white p-[15px]"
-          />
+          {/* Moldura quadrada fixa: planta em pé, deitada ou o pavimento
+              inteiro ocupam sempre a mesma caixa, centralizados nela. Antes a
+              caixa seguia a proporção de cada imagem — a planta em pé abria um
+              vão enorme ao lado das informações e a deitada encolhia o card,
+              e trocar de slide fazia a altura pular. object-contain encolhe a
+              imagem sem cortar. O fundo é branco porque a planta vem com
+              traço escuro sobre transparente e sumiria no tema escuro. */}
+          <div
+            className="relative group w-full aspect-square rounded-md border border-zinc-800 bg-white overflow-hidden"
+            // Arrastar para o lado troca de slide no celular, como na galeria.
+            onTouchStart={e => { toqueX.current = e.touches[0].clientX; }}
+            onTouchEnd={e => {
+              if (toqueX.current === null || plantas.length < 2) return;
+              const dx = e.changedTouches[0].clientX - toqueX.current;
+              toqueX.current = null;
+              if (Math.abs(dx) > 40) irPara(indice + (dx < 0 ? 1 : -1));
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setAmpliada(true)}
+              aria-label="Ampliar planta"
+              className="absolute inset-0 flex items-center justify-center p-[15px] cursor-zoom-in"
+            >
+              <img
+                src={planta.url}
+                alt={planta.legenda || `Planta da unidade ${unidade.unidade}`}
+                loading="lazy"
+                className="max-w-full max-h-full object-contain"
+              />
+            </button>
+            {plantas.length > 1 && (
+              <>
+                {/* Sempre visíveis no toque, que não tem hover; no desktop
+                    aparecem quando o ponteiro entra na planta. */}
+                <button
+                  type="button"
+                  onClick={() => irPara(indice - 1)}
+                  aria-label="Planta anterior"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-md bg-black/60 text-white lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => irPara(indice + 1)}
+                  aria-label="Próxima planta"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-md bg-black/60 text-white lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </>
+            )}
+          </div>
+          {/* O pavimento inteiro numa caixa de 500px fica pequeno demais para
+              ler — o clique abre a imagem na tela toda. */}
+          {ampliada && (
+            <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4" onClick={() => setAmpliada(false)}>
+              <button type="button" className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white" aria-label="Fechar">
+                <X size={22} />
+              </button>
+              <img src={planta.url} alt="" className="max-h-full max-w-full object-contain rounded-md bg-white" />
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 min-w-0">
             <span className="text-xs text-zinc-400 truncate">{planta.legenda || `Planta ${indice + 1}`}</span>
             {plantas.length > 1 && (

@@ -723,6 +723,13 @@ export interface LpCorretorPlanta {
   terminacoes: string[];
   /** Vazio = terminação vale para qualquer andar (comportamento anterior). */
   andares: string[];
+  /**
+   * Pavimento inteiro com a unidade marcada. Vale só para as `unidades`
+   * listadas, abre antes das demais plantas e não conta como planta própria:
+   * a planta da unidade (por terminação) continua aparecendo logo depois.
+   * Ausente = planta comum (dados gravados antes deste campo).
+   */
+  localizacao?: boolean;
 }
 
 // Imóvel de um empreendimento de terceiros. Ali a LP não descreve um prédio:
